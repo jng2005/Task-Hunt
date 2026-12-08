@@ -1129,11 +1129,12 @@ function joinView(){
    <div class="row" style="flex-wrap:wrap"><button data-act="quick" data-v="player">Player (Team 1)</button><button data-act="quick" data-v="owner">Owner (Josh)</button><button data-act="quick" data-v="leader">Leader (Maya)</button><button data-act="quick" data-v="judge">Judge</button></div></div>`:''}`;
 }
 
-function rewardTxt(r){ return r.type==='mult' ? `${r.x}× for ${r.min} min` : `+${r.pts} pts`; }
+function rewardTxt(r){ return r.type==='mult' ? `${r.x}× for ${r.min} min` : `${r.pts>0?'+':r.pts<0?'−':''}${Math.abs(r.pts)} pts`; }
 function pingReward(p,rank,teamId,now){
   const pl=p.places[rank]; if(!pl) return null;
   const e=Math.max(0,(now-p.ts)/60000), f=Math.max(.1,1-(p.decay||0)/100*e);
   if(p.type==='mult') return {type:'mult',x:pl.x,min:Math.max(2,Math.round(pl.min*f))};
+  if(pl.pts<=0) return {type:'points',pts:pl.pts}; // penalties are never shrunk or boosted
   return {type:'points',pts:Math.max(1,Math.round(pl.pts*f*multFor(teamId)))};
 }
 function grantMult(teamId,x,min){
@@ -1225,12 +1226,13 @@ function bannerHtml(){
     const sp=(spotOf(p)||{name:p.spot}), mine=p.checkins&&p.checkins[me.teamId], loc=S.locs[me.key];
     const d=loc&&sp.x!=null?Math.round(distYd(loc,sp)):null, taken=Object.keys(p.checkins||{}).length;
     const byRank={}; Object.entries(p.checkins||{}).forEach(([k,c])=>byRank[c.rank]=k);
-    const lab=pl=>p.type==='mult'?`${pl.x}× ${pl.min}m`:`+${pl.pts}`;
+    const lab=pl=>p.type==='mult'?`${pl.x}× ${pl.min}m`:rewardTxt({type:'points',pts:pl.pts}).replace(' pts','');
     const ladder=p.places.map((pl,i)=>byRank[i]!=null?`<span class="chip" style="text-decoration:line-through;opacity:.6">${ORD[i]} ${esc(team(byRank[i]).short)}</span>`:`<span class="chip pts">${ORD[i]} ${lab(pl)}</span>`).join('');
     const nowR=!mine&&pingReward(p,taken,me.teamId,n);
     if(mine){ if(n-mine.ts<DONE_MS) h+=`<div class="banner mult"><div><b>${ic('check')} Completed: ${esc(sp.name)}</b><div class="small">You got ${ORD[mine.rank]}: <b>${esc(mine.text)}</b></div></div></div>`; return; }
     h+=`<div class="banner ping"><div class="row sp"><div><b>${ic('pin')} Be at ${esc(sp.name)}</b><div class="small">${esc(p.msg||'Get your whole team there!')} Get within ${p.zone} yards.</div></div>
       <div class="big" data-until="${p.deadline}">${mmss(p.deadline-n)}</div></div>
+      ${p.req?`<div class="small" style="margin-top:4px"><b>Required.</b> Miss it and your team gets <b>${rewardTxt({type:'points',pts:p.miss})}</b>. Walk, do not run.</div>`:''}
       <div style="margin-top:6px">${ladder}</div>
       ${p.decay?`<div class="small" style="margin-top:4px">Rewards shrink ${p.decay}% every minute.${nowR?' Right now the next place pays <b>'+rewardTxt(nowR)+'</b>.':''}</div>`:''}
       <div class="row" style="margin-top:6px">${d!=null&&!mine&&sp.x!=null?ptrHtml(bearingTo(loc,sp)):''}<div class="small grow">${d!=null?(d<=p.zone?`<b>You are in the zone.</b>`:`Head <b>${heading==null?COMP[Math.round(bearingTo(loc,sp)/45)%8]:'where the arrow points'}</b>, about <b>${d} yards</b> away.`)+(loc.acc?' (GPS ±'+Math.round(loc.acc)+' m)':''):'Waiting for your location.'}${heading==null&&typeof DeviceOrientationEvent!=='undefined'&&!mine?` <button class="sm" data-act="compass">Use compass</button>`:''}</div></div>
@@ -1402,34 +1404,40 @@ function leaderMap(){
   S.teams.forEach(t=>{ const m=locs.filter(l=>l.teamId===t.id); h+=`<div class="card"><div class="row sp"><span><span class="dot" style="background:${t.color}"></span> <b>${esc(t.short)}</b></span><span class="small mut">${m.length} sharing</span></div>${m.map(l=>`<div class="small">${esc(l.name)} <span class="mut">· ${ago(l.ts)}${l.acc?' · ±'+Math.round(l.acc)+' m':''}</span></div>`).join('')}</div>`; });
   return h;
 }
-let pingDraft={pt:null,spot:'hubbard',min:5,target:'all',msg:'',type:'points',n:3,zone:15,decay:0,
+const REQ_TIERS={1:{pl:[4,2,0,-2],miss:-4},2:{pl:[8,4,-1,-4],miss:-8},3:{pl:[12,6,-2,-6],miss:-12}};
+let pingDraft={pt:null,spot:'hubbard',min:5,target:'all',msg:'',type:'points',n:3,zone:15,decay:0,req:false,tier:2,miss:-8,
   places:[{pts:10,x:3,min:10},{pts:6,x:2.5,min:8},{pts:4,x:2,min:6},{pts:2,x:2,min:4}]};
 function pgSync(){
   const g=id=>document.getElementById(id); if(!g('pg-spot')) return; const d=pingDraft;
   d.spot=g('pg-spot').value; if(d.spot==='__pin'&&!d.pt) d.spot='hubbard'; d.min=+g('pg-min').value; d.target=g('pg-target').value; d.msg=g('pg-msg').value.trim();
   d.n=+g('pg-n').value; d.zone=+g('pg-zone').value; d.decay=+g('pg-decay').value;
+  if(g('pg-miss')){ const v=parseInt(String(g('pg-miss').value).replace('−','-'),10); if(!isNaN(v)) d.miss=-Math.abs(v); }
   for(let i=0;i<4;i++){ const p=g('pg-p'+i), x=g('pg-x'+i), m=g('pg-m'+i);
-    if(p) d.places[i].pts=Math.max(1,parseInt(p.value,10)||d.places[i].pts); if(x) d.places[i].x=parseFloat(x.value); if(m) d.places[i].min=+m.value; }
+    if(p){ const v=parseInt(String(p.value).replace('−','-'),10); d.places[i].pts=isNaN(v)?d.places[i].pts:(d.req?v:Math.max(1,v)); } if(x) d.places[i].x=parseFloat(x.value); if(m) d.places[i].min=+m.value; }
 }
 function pingsView(){
   const n=Date.now(), d=pingDraft;
   const rows=d.places.slice(0,d.n).map((pl,i)=>`<div class="row" style="margin-top:6px"><b style="width:36px">${ORD[i]}</b>`+(d.type==='points'
-    ?`<input id="pg-p${i}" type="number" min="1" value="${pl.pts}"><span class="mut small">pts</span>`
+    ?`<input id="pg-p${i}" type="number" ${d.req?'':'min="1"'} value="${pl.pts}"><span class="mut small">pts</span>`
     :`<select id="pg-x${i}">${[2,2.5,3].map(x=>`<option ${pl.x===x?'selected':''}>${x}</option>`).join('')}</select><span class="mut small">× for</span><select id="pg-m${i}">${[2,3,5,8,10,15].map(m=>`<option value="${m}" ${pl.min===m?'selected':''}>${m} min</option>`).join('')}</select>`)+`</div>`).join('');
   let h=`<div class="card"><h3>Send a location ping</h3>
    <label>Where</label><select id="pg-spot">${SPOTS.map(s=>`<option value="${s.id}" ${d.spot===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}${d.pt?`<option value="__pin" ${d.spot==='__pin'?'selected':''}>📍 ${esc(d.pt.name)} (random)</option>`:''}</select>
    <div class="row" style="margin-top:6px"><button class="sm" data-act="droppin">${d.pt?'🎲 Re-roll pin':'🎲 Drop a random pin'}</button>${d.pt?`<button class="ghost sm" data-act="clearpin">Remove pin</button>`:''}</div>
    <div class="small mut">${d.pt?'The pin is shown on the map and expires with the ping.':'Picks a random spot on the map as a one-time place for this ping.'}</div>
-   <div class="row"><div class="grow"><label>Time to get there</label><select id="pg-min">${[2,5,10,15].map(m=>`<option value="${m}" ${d.min===m?'selected':''}>${m} min</option>`).join('')}</select></div>
+   <div class="row"><div class="grow"><label>Time to get there</label><select id="pg-min">${[2,5,7,10,15].map(m=>`<option value="${m}" ${d.min===m?'selected':''}>${m} min</option>`).join('')}</select></div>
    <div class="grow"><label>Who</label><select id="pg-target"><option value="all">All teams</option>${S.teams.map(t=>`<option value="${t.id}" ${d.target===t.id?'selected':''}>${esc(t.name)}</option>`).join('')}</select></div></div>
    <label>Message (optional)</label><input id="pg-msg" maxlength="80" placeholder="Whole team, hats on!" value="${esc(d.msg)}">
    <label>Claim zone: within <b id="pg-zl">${d.zone}</b> yards of the spot</label><input id="pg-zone" type="range" min="5" max="50" step="5" value="${d.zone}" style="padding:0">
    <div class="small mut">Phone GPS under trees is often off by 10 to 30 meters. If teams get stuck at the edge, widen the zone.</div>
-   <label>Reward type</label><div class="seg"><button class="${d.type==='points'?'on':''}" data-act="pgtype" data-v="points">Bonus points</button><button class="${d.type==='mult'?'on':''}" data-act="pgtype" data-v="mult">Multiplier</button></div>
-   <label>How many places get a reward</label><select id="pg-n">${[1,2,3,4].map(k=>`<option value="${k}" ${d.n===k?'selected':''}>${k}</option>`).join('')}</select>
+   <label>Ping kind</label><div class="seg"><button class="${d.req?'':'on'}" data-act="pgreq" data-v="0">Optional bonus</button><button class="${d.req?'on':''}" data-act="pgreq" data-v="1">Required: miss it and lose points</button></div>
+   ${d.req?`<div class="small mut">Pick a tier to fill in suggested points, then change any number. Positive numbers are rewards, negative numbers are deductions. Teams that never arrive get the missed-ping deduction when the timer ends.</div>
+   <div class="seg" style="margin-top:6px">${[1,2,3].map(k=>`<button class="${d.tier===k?'on':''}" data-act="pgtier" data-v="${k}">Tier ${k}</button>`).join('')}</div>
+   <label>Missed ping deduction (points)</label><input id="pg-miss" type="number" value="${d.miss}">`:''}
+   <label>Reward type</label><div class="seg" ${d.req?'style="display:none"':''}><button class="${d.type==='points'?'on':''}" data-act="pgtype" data-v="points">Bonus points</button><button class="${d.type==='mult'?'on':''}" data-act="pgtype" data-v="mult">Multiplier</button></div>
+   <label>How many places get a reward</label><select id="pg-n">${(d.req?[S.teams.length]:[1,2,3,4]).map(k=>`<option value="${k}" ${d.n===k?'selected':''}>${k}</option>`).join('')}</select>
    ${rows}
-   <label>Decay: rewards shrink <b id="pg-dl">${d.decay}</b>% every minute</label><input id="pg-decay" type="range" min="0" max="50" step="5" value="${d.decay}" style="padding:0">
-   <div class="small mut">0% keeps rewards flat. Counted from when the ping goes out, never below 10% of the original. For multipliers, decay shortens how long the boost lasts (2 min minimum).</div>
+   <div ${d.req?'style="display:none"':''}><label>Decay: rewards shrink <b id="pg-dl">${d.decay}</b>% every minute</label><input id="pg-decay" type="range" min="0" max="50" step="5" value="${d.decay}" style="padding:0">
+   <div class="small mut">0% keeps rewards flat. Counted from when the ping goes out, never below 10% of the original. For multipliers, decay shortens how long the boost lasts (2 min minimum).</div></div>
    <div class="small mut" style="margin-top:6px">Each team can claim once. Every other team gets an alert when someone claims. Active multipliers also apply to point rewards.</div>
    <button class="pri" style="width:100%;margin-top:10px" data-act="sendping" ${S.gameOn?'':'disabled'}>Send ping</button></div>`;
   const ps=[...S.pings].reverse().slice(0,8);
@@ -1437,7 +1445,7 @@ function pingsView(){
     const sp=(spotOf(p)||{name:p.spot}), live=p.deadline>n;
     const tt=(p.target==='all'?S.teams:[team(p.target)]);
     return `<div style="padding:6px 0;border-top:1px solid var(--line)"><div class="row sp"><b>${esc(sp.name)}</b><span class="small ${live?'':'mut'}">${live?`<span data-until="${p.deadline}">${mmss(p.deadline-n)}</span> left`:'ended'}</span></div>
-      <div class="small mut">${p.zone} yd zone · ${p.places.length} place${p.places.length>1?'s':''} · ${p.type==='mult'?'multiplier':'bonus points'}${p.decay?' · '+p.decay+'%/min decay':''}</div>
+      <div class="small mut">${p.zone} yd zone · ${p.places.length} place${p.places.length>1?'s':''} · ${p.req?'required, miss = '+rewardTxt({type:'points',pts:p.miss}):p.type==='mult'?'multiplier':'bonus points'}${p.decay?' · '+p.decay+'%/min decay':''}</div>
       <div>${tt.map(t=>{ const c=p.checkins&&p.checkins[t.id]; return `<span class="chip ${c?'ok':''}"><span class="dot" style="background:${t.color};width:8px;height:8px"></span> ${esc(t.short)} ${c?ORD[c.rank]+' '+esc(c.text):live?'…':'✗'}</span>`; }).join('')}</div></div>`;
   }).join(''):`<div class="mut small">No pings yet.</div>`)+`</div>`;
   return h;
@@ -1886,14 +1894,20 @@ document.addEventListener('click',e=>{
   else if(a==='droppin'){ pgSync(); pingDraft.pt=randomPin(); pingDraft.spot='__pin'; render(); toast('Pin dropped. Check the map, re-roll if you do not like it.'); }
   else if(a==='clearpin'){ pgSync(); pingDraft.pt=null; if(pingDraft.spot==='__pin') pingDraft.spot='hubbard'; render(); }
   else if(a==='pgtype'){ pgSync(); pingDraft.type=v; render(); }
+  else if(a==='pgreq'){ pgSync(); const d=pingDraft; d.req=v==='1';
+    if(d.req){ d.type='points'; d.decay=0; d.min=7; d.n=S.teams.length; const t=REQ_TIERS[d.tier]; d.places.forEach((pl,i)=>pl.pts=t.pl[i]); d.miss=t.miss; }
+    else { d.n=3; d.places[0].pts=10; d.places[1].pts=6; d.places[2].pts=4; d.places[3].pts=2; }
+    render(); }
+  else if(a==='pgtier'){ pgSync(); const d=pingDraft; d.tier=+v; const t=REQ_TIERS[d.tier]; d.places.forEach((pl,i)=>pl.pts=t.pl[i]); d.miss=t.miss; render(); }
   else if(a==='sendping'){
     pgSync(); const d=pingDraft, n0=Date.now(); if(!S.gameOn) return;
     const places=d.places.slice(0,d.n).map(x=>d.type==='points'?{pts:x.pts}:{x:x.x,min:x.min});
     const usePin=d.spot==='__pin'&&d.pt, pid=uid();
-    S.pings.push(Object.assign({id:pid,spot:usePin?'pin_'+pid:d.spot,ts:n0,deadline:n0+d.min*60000,type:d.type,places,decay:d.decay,zone:d.zone,msg:d.msg,target:d.target,checkins:{}},usePin?{pt:{name:d.pt.name,x:d.pt.x,y:d.pt.y}}:{}));
+    const nt=d.target==='all'?S.teams.length:1; if(d.req&&d.n!==nt){ places.length=0; d.places.slice(0,nt).forEach(x=>places.push({pts:x.pts})); }
+    S.pings.push(Object.assign({id:pid,spot:usePin?'pin_'+pid:d.spot,ts:n0,deadline:n0+d.min*60000,type:d.type,places,decay:d.decay,zone:d.zone,msg:d.msg,target:d.target,checkins:{}},d.req?{req:1,miss:d.miss,tier:d.tier}:{},usePin?{pt:{name:d.pt.name,x:d.pt.x,y:d.pt.y}}:{}));
     const sp=usePin?d.pt:SPOTS.find(s=>s.id===d.spot), first=places[0];
     if(usePin){ d.pt=null; d.spot='hubbard'; }
-    ev(`📍 Ping! Get within ${d.zone} yards of ${sp.name} in ${d.min} min. ${ORD[0]} place: ${rewardTxt(d.type==='points'?{type:'points',pts:first.pts}:{type:'mult',x:first.x,min:first.min})}`,d.target==='all'?['player','leader']:['team:'+d.target,'leader'],{snd:'alert'});
+    ev(d.req?`📍 REQUIRED ping! Every team must get within ${d.zone} yards of ${sp.name} in ${d.min} min. ${ORD[0]} place: ${rewardTxt({type:'points',pts:first.pts})}. Miss it: ${rewardTxt({type:'points',pts:d.miss})}. Walk, do not run.`:`📍 Ping! Get within ${d.zone} yards of ${sp.name} in ${d.min} min. ${ORD[0]} place: ${rewardTxt(d.type==='points'?{type:'points',pts:first.pts}:{type:'mult',x:first.x,min:first.min})}`,d.target==='all'?['player','leader']:['team:'+d.target,'leader'],{snd:'alert'});
     save(); toast('Ping sent.');
   }
   else if(a==='boostinfo') openBoostInfo();
@@ -2594,8 +2608,18 @@ function toggleBots(){
 
 /* ================= TICK ================= */
 let lastKey='';
+function resolveMissed(){
+  if(!me||!(me.owner||me.role==='judge')||!S.gameOn) return; const n=Date.now();
+  S.pings.forEach(p=>{ if(!p.req||p.deadline+15000>n) return;
+    const sp=(spotOf(p)||{name:p.spot}), tt=p.target==='all'?S.teams.map(t=>t.id):[p.target]; let did=false;
+    tt.forEach(tid=>{ if(p.checkins&&p.checkins[tid]) return; const id='pen:'+p.id+':'+tid;
+      if(S.bonus.some(b=>b.id===id)) return;
+      S.bonus.push({id,teamId:tid,pts:p.miss,reason:'Missed required ping: '+sp.name,ts:p.deadline}); did=true;
+      ev(`📍 ${team(tid).short} missed the required ping at ${sp.name}: ${rewardTxt({type:'points',pts:p.miss})}`,['all'],{id:'pm:'+p.id+':'+tid}); });
+    if(did) save(); });
+}
 function tick(force){
-  const n=Date.now(); if(outbox.length&&online()) flushOutbox(); publishHuntPings(); autoAcceptDemo(); expireHunts(); checkPingBuzz(); maybeHuntPrompt(); ensurePlayerShare(); pingPrompt(); gameTick(); sosTick(); revAuto(); checkMsgs(); wakeTick();
+  const n=Date.now(); if(outbox.length&&online()) flushOutbox(); publishHuntPings(); autoAcceptDemo(); expireHunts(); checkPingBuzz(); resolveMissed(); maybeHuntPrompt(); ensurePlayerShare(); pingPrompt(); gameTick(); sosTick(); revAuto(); checkMsgs(); wakeTick();
   if(me&&me.role==='leader'&&S.help.some(h=>h.status==='open')&&n-sosPlayedAt>8000){ sosPlayedAt=n; snd('sos'); }
   const gc=$('#gclock'); if(gc) gc.textContent=clockText();
   document.querySelectorAll('[data-until]').forEach(el=>{ el.textContent=mmss(+el.dataset.until-n); });
