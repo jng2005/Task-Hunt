@@ -820,7 +820,7 @@ const Sync = {
       const hasGame=rows.some(r=>!r.deleted&&(r.coll==='teams'||r.coll==='tasks'));
       if(!this.adopted){
         if(hasGame){ S=blankS(S); this.synced=new Map(); this.srv=new Map(); this.adopted=true; this.fullAdopt=true; }
-        else if(me&&me.owner){ this.adopted=true; this.synced=new Map(); this.state='ready'; this.store(); rows=[]; }
+        else if(me&&me.owner){ this.adopted=true; this.synced=new Map(); this.state='ready'; this.store(); rows=[]; freshRun(); }
         else { this.state='empty'; if(rows.length) this.applyRows(rows); return; }
       }
       this.applyRows(rows);
@@ -2928,6 +2928,11 @@ function peopleView(){
     <div class="row" style="gap:14px;margin:6px 0 2px"><span class="dotw"><i class="dot ${!list.length?'n':on===list.length?'g':'r'}"></i><b>${on}/${list.length}</b> online</span><span class="dotw"><i class="dot ${!need?'n':gps===need?'g':'r'}"></i><b>${gps}/${need}</b> sharing location</span></div>
     <div class="mut small">Green means a status report arrived in the last minute and a GPS fix in the last 90 seconds. Judges are not location tracked.</div></div>
     ${noRep}<div class="card">${rows||'<div class="mut">Nobody has joined yet.</div>'}</div>`;
+}
+/* The server is empty and the owner is joining: this is a brand-new game. Keep the setup (teams, tasks, checkpoints) but drop everything that happened in an earlier run, so old points, proofs and feed from this phone are not uploaded again. */
+function freshRun(){
+  const f=S; f.game={state:'idle'}; f.gameOn=false; f.subs=[]; f.pings=[]; f.bonus=[]; f.feed=[]; f.help=[]; f.hunts=[]; f.huntPos={}; f.locs={}; f.msgs=[]; f.pres={};
+  f.mult={global:null,teams:{}}; f.tierTeam={}; f.tierAt={}; f.reveal=null; f.frozen=null; f.freeze=false; f.leaders={}; if(me) f.leaders[me.key]={key:me.key,name:me.name,owner:!!me.owner,ts:Date.now()}; norm(S); persistLocal();
 }
 function ownerSummary(){
   if(!me.owner) return '';
