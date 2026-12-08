@@ -417,7 +417,7 @@ const bonusId = b=>b.id||('b'+hash32([b.teamId,b.pts,b.reason,b.ts].join('|')));
 const isStaffEv = f=>(f.aud||['all']).every(a=>a==='judge'||a==='leader'||/^key:[lj]_/.test(a));
 function recsOf(s){
   const R=new Map(), put=(c,id,d)=>R.set(c+'|'+id,{c,id,d}), m=s.mult||{teams:{}};
-  put('settings','main',{game:s.game,gameOn:!!s.gameOn,tiers:s.tiers,mapVisible:!!s.mapVisible,freeze:!!s.freeze,frozen:s.frozen||null,reveal:s.reveal||null,mg:m.global||null});
+  put('settings','main',{game:s.game,gameOn:!!s.gameOn,tiers:s.tiers,mapVisible:!!s.mapVisible,freeze:!!s.freeze,frozen:s.frozen||null,reveal:s.reveal||null,mg:m.global||null,rq:s.reqTiers||null});
   (s.teams||[]).forEach((t,i)=>put('teams',t.id,Object.assign({},t,{_i:i})));
   (s.tasks||[]).forEach((t,i)=>put('tasks',t.id,Object.assign({},t,{_i:i})));
   (s.cpts||[]).forEach((t,i)=>put('cpts',t.id,Object.assign({},t,{_i:i})));
@@ -464,7 +464,7 @@ function arrUp(arr,id,d,idf,sorter){ const i=arr.findIndex(x=>idf(x)===id); if(d
 function applyRec(c,id,d,del){
   d=del?null:d;
   switch(c){
-    case 'settings': if(!d) break; S.game=d.game||S.game; S.gameOn=!!d.gameOn; if(d.tiers) S.tiers=d.tiers; S.mapVisible=!!d.mapVisible; S.freeze=!!d.freeze; S.frozen=d.frozen||null; S.reveal=d.reveal||null; S.mult=S.mult||{global:null,teams:{}}; S.mult.global=d.mg||null; break;
+    case 'settings': if(!d) break; S.game=d.game||S.game; S.gameOn=!!d.gameOn; if(d.tiers) S.tiers=d.tiers; S.reqTiers=d.rq||S.reqTiers||null; S.mapVisible=!!d.mapVisible; S.freeze=!!d.freeze; S.frozen=d.frozen||null; S.reveal=d.reveal||null; S.mult=S.mult||{global:null,teams:{}}; S.mult.global=d.mg||null; break;
     case 'teams': case 'tasks': case 'cpts': arrUp(S[c],id,d,x=>x.id,byIdx); break;
     case 'subs': arrUp(S.subs,id,d,x=>x.id,(a,b)=>a.ts-b.ts); break;
     case 'pings': { const old=S.pings.find(x=>x.id===id); if(d) d.checkins=old?old.checkins:{}; arrUp(S.pings,id,d,x=>x.id); } break;
@@ -1404,7 +1404,8 @@ function leaderMap(){
   S.teams.forEach(t=>{ const m=locs.filter(l=>l.teamId===t.id); h+=`<div class="card"><div class="row sp"><span><span class="dot" style="background:${t.color}"></span> <b>${esc(t.short)}</b></span><span class="small mut">${m.length} sharing</span></div>${m.map(l=>`<div class="small">${esc(l.name)} <span class="mut">· ${ago(l.ts)}${l.acc?' · ±'+Math.round(l.acc)+' m':''}</span></div>`).join('')}</div>`; });
   return h;
 }
-const REQ_TIERS={1:{pl:[4,2,0,-2],miss:-4},2:{pl:[8,4,-1,-4],miss:-8},3:{pl:[12,6,-2,-6],miss:-12}};
+const REQ_DEF={1:{pl:[4,2,0,-2],miss:-4},2:{pl:[8,4,-1,-4],miss:-8},3:{pl:[12,6,-2,-6],miss:-12}};
+function reqTier(k){ const c=S.reqTiers&&S.reqTiers[k], d=REQ_DEF[k]; return c&&Array.isArray(c.pl)&&c.pl.length===4?{pl:c.pl.map(Number),miss:-Math.abs(+c.miss||0)}:{pl:d.pl.slice(),miss:d.miss}; }
 let pingDraft={pt:null,spot:'hubbard',min:5,target:'all',msg:'',type:'points',n:3,zone:15,decay:0,req:false,tier:2,miss:-8,
   places:[{pts:10,x:3,min:10},{pts:6,x:2.5,min:8},{pts:4,x:2,min:6},{pts:2,x:2,min:4}]};
 function pgSync(){
@@ -1440,6 +1441,9 @@ function pingsView(){
    <div class="small mut">0% keeps rewards flat. Counted from when the ping goes out, never below 10% of the original. For multipliers, decay shortens how long the boost lasts (2 min minimum).</div></div>
    <div class="small mut" style="margin-top:6px">Each team can claim once. Every other team gets an alert when someone claims. Active multipliers also apply to point rewards.</div>
    <button class="pri" style="width:100%;margin-top:10px" data-act="sendping" ${S.gameOn?'':'disabled'}>Send ping</button></div>`;
+  if(me.owner){ const row=k=>{ const t=reqTier(k); return `<div style="padding:6px 0;border-top:1px solid var(--line)"><b>Tier ${k}</b><div class="row" style="margin-top:4px;flex-wrap:wrap">${t.pl.map((v,i)=>`<div style="width:22%"><div class="small mut">${ORD[i]}</div><input id="rq-${k}-${i}" type="number" value="${v}"></div>`).join('')}<div style="width:22%"><div class="small mut">Missed</div><input id="rq-${k}-m" type="number" value="${t.miss}"></div></div></div>`; };
+    h+=`<div class="card"><h3>Required ping points by tier</h3><div class="small mut">These fill in when you pick a tier on a required ping. Positive is a reward, negative is a deduction. Missed is always a deduction. You can still change numbers on each ping.</div>${[1,2,3].map(row).join('')}
+     <div class="row" style="margin-top:8px"><button class="pri grow" data-act="rqsave">Save presets</button><button class="ghost" data-act="rqreset">Reset</button></div></div>`; }
   const ps=[...S.pings].reverse().slice(0,8);
   h+=`<div class="card"><h3>Recent pings</h3>`+(ps.length?ps.map(p=>{
     const sp=(spotOf(p)||{name:p.spot}), live=p.deadline>n;
@@ -1895,10 +1899,14 @@ document.addEventListener('click',e=>{
   else if(a==='clearpin'){ pgSync(); pingDraft.pt=null; if(pingDraft.spot==='__pin') pingDraft.spot='hubbard'; render(); }
   else if(a==='pgtype'){ pgSync(); pingDraft.type=v; render(); }
   else if(a==='pgreq'){ pgSync(); const d=pingDraft; d.req=v==='1';
-    if(d.req){ d.type='points'; d.decay=0; d.min=7; d.n=S.teams.length; const t=REQ_TIERS[d.tier]; d.places.forEach((pl,i)=>pl.pts=t.pl[i]); d.miss=t.miss; }
+    if(d.req){ d.type='points'; d.decay=0; d.min=7; d.n=S.teams.length; const t=reqTier(d.tier); d.places.forEach((pl,i)=>pl.pts=t.pl[i]); d.miss=t.miss; }
     else { d.n=3; d.places[0].pts=10; d.places[1].pts=6; d.places[2].pts=4; d.places[3].pts=2; }
     render(); }
-  else if(a==='pgtier'){ pgSync(); const d=pingDraft; d.tier=+v; const t=REQ_TIERS[d.tier]; d.places.forEach((pl,i)=>pl.pts=t.pl[i]); d.miss=t.miss; render(); }
+  else if(a==='rqsave'){ const o={}; let bad=false; [1,2,3].forEach(k=>{ const pl=[0,1,2,3].map(i=>parseInt(String($('#rq-'+k+'-'+i).value).replace('−','-'),10)), m=parseInt(String($('#rq-'+k+'-m').value).replace('−','-'),10);
+      if(pl.some(isNaN)||isNaN(m)) bad=true; o[k]={pl,miss:-Math.abs(m)}; });
+    if(bad){ toast('Fill in every box with a number.'); return; } pgSync(); S.reqTiers=o; save(); render(); toast('Presets saved. New required pings will use them.','ok'); }
+  else if(a==='rqreset'){ S.reqTiers=null; save(); render(); toast('Presets reset to the defaults.'); }
+  else if(a==='pgtier'){ pgSync(); const d=pingDraft; d.tier=+v; const t=reqTier(d.tier); d.places.forEach((pl,i)=>pl.pts=t.pl[i]); d.miss=t.miss; render(); }
   else if(a==='sendping'){
     pgSync(); const d=pingDraft, n0=Date.now(); if(!S.gameOn) return;
     const places=d.places.slice(0,d.n).map(x=>d.type==='points'?{pts:x.pts}:{x:x.x,min:x.min});
