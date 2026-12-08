@@ -407,6 +407,11 @@ img{content-visibility:auto}
 .swbg{position:absolute;inset:0;display:flex;align-items:center;justify-content:space-between;padding:0 22px;font-weight:800;font-size:18px;opacity:var(--sp,0);transition:background .15s ease;background:#2c5a46;color:#d6f5e3}
 .swwrap[data-dir=n] .swbg{background:#6a3030;color:#ffd6d2}
 .swwrap[data-dir=y] .swn,.swwrap[data-dir=n] .swy{visibility:hidden}
+
+/* tab switch: one quick slide+fade on the content, tab bar stays put */
+@keyframes tabin{from{opacity:0;transform:translateX(var(--tx,0))}to{opacity:1;transform:none}}
+.tabin{animation:tabin .26s cubic-bezier(.22,1,.36,1) both}
+.tabin:nth-child(n+4){animation-delay:.02s}
 </style>
 <script src="config.js"></script>
 </head>
@@ -1293,6 +1298,18 @@ function toggleShare(on){
 
 /* ================= VIEWS ================= */
 let lastNorm='', lastTab='', lastMe='', userActAt=0, enterT=null;
+/* Switching tabs: keep the tab bar in place (so its active tile can glide), swap only the page content, slide it in from the side the new tab sits on, and remember each tab's scroll position. */
+let lastTabName=null; const tabScroll={};
+function swapTab(app,html,tabs){
+  const tpl=document.createElement('template'); tpl.innerHTML=html; const oldNav=app.querySelector('nav.bar'), newNav=tpl.content.querySelector('nav.bar');
+  tabScroll[lastTabName]=window.scrollY;
+  const idx=n=>tabs.findIndex(t=>t[0]===n), dir=idx(tab)>=idx(lastTabName)?1:-1, fresh=[];
+  [...app.children].forEach(c=>{ if(c!==oldNav&&!c.classList.contains('demo')) c.remove(); });
+  [...tpl.content.children].forEach(c=>{ if(c.matches('nav.bar')){ syncKids(oldNav,newNav); return; } if(c.classList.contains('demo')) return; const n=document.importNode(c,true); app.insertBefore(n,oldNav); fresh.push(n); });
+  const reduce=window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches;
+  window.scrollTo(0,tabScroll[tab]||0);
+  if(!reduce) fresh.forEach(n=>{ n.style.setProperty('--tx',(dir*22)+'px'); n.classList.add('tabin'); n.addEventListener('animationend',()=>{ n.classList.remove('tabin'); n.style.removeProperty('--tx'); },{once:true}); });
+}
 function enterAnim(){ const a=$('#app'); a.classList.remove('enter'); void a.offsetWidth; a.classList.add('enter'); clearTimeout(enterT); enterT=setTimeout(()=>a.classList.remove('enter'),800); }
 function mediaBusy(){ if(Date.now()-userActAt<500) return false; return [...document.querySelectorAll('#app video,#app audio')].some(m=>!m.paused&&!m.ended); }
 /* Update the page in place instead of rebuilding it, so unchanged cards, photos, videos and the map keep their DOM nodes: no flash, no restarted animations, scroll and focus stay put. */
@@ -1356,7 +1373,11 @@ function render(){
     ${DEMO?`<div class="demo"><button class="pill" data-act="demo">⚙ Demo tools</button></div>`:''}`;
   // Skip the redraw when nothing visible changed (GPS pings re-save constantly). Rebuilding the page restarts videos and makes the screen flash.
   const norm=html.replace(/<b id="gclock">[^<]*<\/b>/,''), sig=(me&&me.key)+'|'+tab;
-  if(norm!==lastNorm||sig!==lastTab){ const changed=sig!==lastTab; if(changed||!app.firstElementChild) app.innerHTML=html; else morph(app,html); lastNorm=norm; lastTab=sig; if(changed) enterAnim(); }
+  if(norm!==lastNorm||sig!==lastTab){
+    const changed=sig!==lastTab, sameWho=lastTab.split('|')[0]===(me&&me.key), oldNav=app.querySelector('nav.bar');
+    if(changed&&sameWho&&oldNav&&app.firstElementChild){ swapTab(app,html,tabs); }
+    else{ if(changed||!app.firstElementChild) app.innerHTML=html; else morph(app,html); if(changed) enterAnim(); }
+    lastNorm=norm; lastTab=sig; lastTabName=tab; }
   drawReveal();
   if(fsOpen) fsDraw();
   tick(true);
