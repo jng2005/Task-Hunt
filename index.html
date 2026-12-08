@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#0a2347">
+<meta name="theme-color" content="#16232b">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -313,6 +313,74 @@ button.boostbar{background:linear-gradient(180deg,#17794a,#0f5c37);border:3px so
 body.easy nav.bar button b{width:50px;height:50px}
 body.easy nav.bar button.on b{width:58px;height:58px}
 @media (prefers-reduced-motion:reduce){nav.bar button,nav.bar button b{transition:none}}
+
+/* ================= CALM PASS: lower contrast, same chunky structure ================= */
+:root{--bg:#16232b;--card:#23363f;--card2:#2c444f;--ink:#e8eff2;--mut:#9db0b9;--line:#162329;--accent:#8cc9d6;--ok:#6cc08f;--bad:#d9776f;--warn:#e0b865;--gold:#e3b866;--gold2:#cf9a4a;--edge:#142029;--deep:#1b2c35;--ink-on-gold:#3b2a10;--lift:rgba(255,255,255,.07)}
+body{background:radial-gradient(circle,rgba(255,255,255,.16) 1px,transparent 1.6px) 0 0/96px 96px,linear-gradient(180deg,#22404c 0,#16232b 380px,#121c23 100%) no-repeat,#121c23}
+header.top h1{text-shadow:none;font-weight:800;color:var(--ink)}
+.pill{background:#2c444f;border-width:2px;box-shadow:0 2px 0 var(--edge),inset 0 1px 0 var(--lift);font-weight:700}
+.card{background:linear-gradient(180deg,#294049,var(--card));border-width:2px;border-radius:16px;box-shadow:0 3px 0 var(--edge),inset 0 1px 0 var(--lift)}
+.card h3{text-shadow:none;font-weight:800}
+.big{color:var(--gold);text-shadow:none;font-weight:800}
+button,.btn{border-width:2px;background:linear-gradient(180deg,#3c5a68,#2f4955);box-shadow:0 3px 0 var(--edge),inset 0 1px 0 var(--lift);text-shadow:none;font-weight:700;transition:transform .12s ease,box-shadow .12s ease,filter .2s ease}
+button:active:not(:disabled),.btn:active{transform:translateY(2px);box-shadow:0 1px 0 var(--edge),inset 0 1px 0 var(--lift)}
+button.pri,button.on:not(.pri){background:linear-gradient(180deg,#ecc77d,var(--gold) 55%,var(--gold2));color:var(--ink-on-gold);text-shadow:none}
+button.ok{background:linear-gradient(180deg,#86d0a2,var(--ok) 60%,#52a074);color:#0f2a1b;text-shadow:none}
+button.bad{background:linear-gradient(180deg,#e58d86,var(--bad) 60%,#b95f58);color:#fff}
+button.ghost{background:rgba(20,32,41,.45);box-shadow:0 2px 0 var(--edge)}
+button.sm{box-shadow:0 2px 0 var(--edge),inset 0 1px 0 var(--lift)}
+button:disabled{filter:grayscale(.7) brightness(.8)}
+.fsbtn,.demo button{background:linear-gradient(180deg,#3c5a68,#2f4955);border-width:2px}
+.seg{border-width:2px;box-shadow:inset 0 2px 4px #0006}
+.seg button.on{background:linear-gradient(180deg,#ecc77d,var(--gold) 55%,var(--gold2));box-shadow:0 2px 0 #8a6a30;transition:background .2s ease}
+input,select,textarea{background:#1a2a32;border-width:2px;box-shadow:inset 0 2px 3px #0005;transition:border-color .2s ease,box-shadow .2s ease}
+input:focus,select:focus,textarea:focus{border-color:var(--accent);outline:0;box-shadow:inset 0 2px 3px #0005,0 0 0 3px rgba(140,201,214,.25)}
+input::placeholder,textarea::placeholder{color:#6f8691}
+.chip{background:#1a2a32;border-width:1px;font-weight:700}
+.chip.pts{background:#4a3f25;color:#f0d49a;border-color:#6b5a33}
+.chip.neg,.chip.badc{background:#4a2a2b;color:#f0b4ae;border-color:#6a3a3a}
+.chip.ok{background:#1f4635;color:#bfe8cf;border-color:#2f6a50}
+.chip.warn{background:#4a3f25;color:#f0d49a;border-color:#6b5a33}
+.bar-bg{border-width:2px;height:14px;box-shadow:inset 0 2px 3px #0007}
+.bar-fg{background:linear-gradient(180deg,#9bd8b3,var(--ok) 55%,#52a074)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.3);transition:width .7s cubic-bezier(.22,.9,.3,1)}
+.tiergate{border:2px dashed #3b5663;background:rgba(20,32,41,.4)}
+.banner{border-width:2px;box-shadow:0 3px 0 var(--edge),inset 0 1px 0 var(--lift)}
+.banner.info{background:linear-gradient(180deg,#2f4f5c,#274350)}
+.banner.ping{background:linear-gradient(180deg,#5a4a2a,#4a3d22)}
+.banner.mult{background:linear-gradient(180deg,#2c5a46,#244a39)}
+nav.bar{background:linear-gradient(180deg,#1d2f38,#16252d);border-top:3px solid var(--edge);box-shadow:inset 0 2px 0 #35505c,0 -4px 14px #0005}
+nav.bar button{color:#7f98a3;font-weight:700}
+nav.bar button b{transition:transform .35s cubic-bezier(.3,1.6,.5,1),background .25s ease,box-shadow .25s ease}
+nav.bar button.on,nav.bar button.on:not(.pri){color:var(--gold);transform:translateY(-14px);transition:transform .35s cubic-bezier(.3,1.6,.5,1),color .2s ease;text-shadow:none}
+nav.bar button.on b{background:linear-gradient(180deg,#ecc77d,var(--gold) 55%,var(--gold2));border-width:2px;box-shadow:0 4px 0 var(--edge),0 0 0 3px rgba(227,184,102,.22),inset 0 1px 0 rgba(255,255,255,.4)}
+.badge{border-width:2px;font-weight:800}
+#modal{background:rgba(8,14,18,.66);transition:opacity .22s ease}
+#modal .sheet{background:linear-gradient(180deg,#294049,var(--card) 60%);border-width:3px;box-shadow:inset 0 2px 0 var(--lift),0 -4px 0 rgba(20,32,41,.5);animation:sheetUp .32s cubic-bezier(.22,1,.36,1)}
+.toast{background:linear-gradient(180deg,#34505c,#2b434e);border-width:2px;font-weight:700;box-shadow:0 3px 0 var(--edge),0 8px 20px #0006;animation:toastIn .35s cubic-bezier(.22,1.3,.4,1)}
+.anbox{background:linear-gradient(180deg,#34505c,#2b434e);border-width:3px;box-shadow:0 4px 0 var(--edge),inset 0 1px 0 var(--lift)}
+svg.map,.minimap,.calmap{border-width:3px;box-shadow:0 3px 0 var(--edge)}
+.thumbs img,.thumbs video{border-width:2px}
+.lockbadge{text-shadow:none;background:rgba(20,32,41,.55)}
+.cnum{background:var(--gold)}
+.sw span{border-width:2px}
+.sosbtn,.statusrow .sosbtn{background:linear-gradient(180deg,#e58d86,var(--bad) 60%,#b95f58);border-width:2px;box-shadow:0 2px 0 var(--edge)}
+button.boostbar{background:linear-gradient(180deg,#2c5a46,#244a39);border-width:2px;box-shadow:0 3px 0 var(--edge)}
+#fsmap,#fsmap .fsbar{background:#16232b}
+#reveal{background:radial-gradient(900px 600px at 50% 20%,#2f4f5c,#16232b 70%)}
+.rv-row{background:rgba(20,32,41,.55);border-width:1px}
+/* smoothness: soft staggered entrance when a screen changes, quiet pop on values that change */
+@keyframes sheetUp{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
+@keyframes toastIn{from{transform:translateY(-14px) scale(.96);opacity:0}to{transform:none;opacity:1}}
+@keyframes softIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+#app.enter>*>*,#app.entering>*>*{animation:softIn .38s cubic-bezier(.22,1,.36,1) both}
+#app.enter>*>*:nth-child(2),#app.entering>*>*:nth-child(2){animation-delay:.04s}
+#app.enter>*>*:nth-child(3),#app.entering>*>*:nth-child(3){animation-delay:.08s}
+#app.enter>*>*:nth-child(4),#app.entering>*>*:nth-child(4){animation-delay:.12s}
+#app.enter>*>*:nth-child(5),#app.entering>*>*:nth-child(5){animation-delay:.16s}
+.card{transition:transform .2s ease,box-shadow .2s ease,opacity .25s ease}
+.big{transition:color .3s ease}
+.chip,.pill,.badge{transition:background .25s ease,color .25s ease}
+@media (prefers-reduced-motion:reduce){#modal .sheet,.toast,#app *{animation:none!important;transition:none!important}}
 </style>
 <script src="config.js"></script>
 </head>
