@@ -1632,7 +1632,7 @@ function queueView(mode){
 /* ---- leader ---- */
 function leaderMap(){
   const n=Date.now(), locs=Object.values(S.locs).filter(l=>n-l.ts<10*60*1000);
-  let h=ownerSummary()+(me.owner?calibCard():'')+leaderHuntCards()+shareCard()+`<div class="row sp"><b>Everyone on the map</b><span class="mut small">${locs.length} sharing</span></div>`;
+  let h=ownerSummary()+boostBoard()+(me.owner?calibCard():'')+leaderHuntCards()+shareCard()+`<div class="row sp"><b>Everyone on the map</b><span class="mut small">${locs.length} sharing</span></div>`;
   h+=mapSVG({all:true,names:true,spotClick:!!me.owner,place:shareOn&&!!shareNote});
   h+=`<div class="small mut" style="margin:6px 0">${me.owner?'Tap a spot to start a ping there. ':''}Faded dots haven't updated in 2+ min.</div>`;
   S.teams.forEach(t=>{ const m=locs.filter(l=>l.teamId===t.id); h+=`<div class="card"><div class="row sp"><span><span class="dot" style="background:${t.color}"></span> <b>${esc(t.short)}</b></span><span class="small mut">${m.length} sharing</span></div>${m.map(l=>`<div class="small">${esc(l.name)} <span class="mut">· ${ago(l.ts)}${l.acc?' · ±'+Math.round(l.acc)+' m':''}</span></div>`).join('')}</div>`; });
@@ -1658,7 +1658,7 @@ function pingsView(){
   const rows=d.places.slice(0,d.n).map((pl,i)=>`<div class="row" style="margin-top:6px"><b style="width:36px">${ORD[i]}</b>`+(d.type==='points'
     ?`<input id="pg-p${i}" type="number" ${d.req?'':'min="1"'} value="${pl.pts}"><span class="mut small">pts</span>`
     :`<select id="pg-x${i}">${[2,2.5,3].map(x=>`<option ${pl.x===x?'selected':''}>${x}</option>`).join('')}</select><span class="mut small">× for</span><select id="pg-m${i}">${[2,3,5,8,10,15].map(m=>`<option value="${m}" ${pl.min===m?'selected':''}>${m} min</option>`).join('')}</select>`)+`</div>`).join('');
-  let h=`<div class="card"><h3>Send a location ping</h3>
+  let h=boostBoard()+`<div class="card"><h3>Send a location ping</h3>
    <label>Where</label><select id="pg-spot">${SPOTS.map(s=>`<option value="${s.id}" ${d.spot===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}${d.pt?`<option value="__pin" ${d.spot==='__pin'?'selected':''}>📍 ${esc(d.pt.name)} (random)</option>`:''}</select>
    <div class="row" style="margin-top:6px"><button class="sm" data-act="droppin">${d.pt?'🎲 Re-roll pin':'🎲 Drop a random pin'}</button>${d.pt?`<button class="ghost sm" data-act="clearpin">Remove pin</button>`:''}</div>
    ${d.pt?`<label>Pin name teams will see</label><input id="pg-pinname" maxlength="30" placeholder="Surprise pin" value="${esc(d.pt.name==='Surprise pin'?'':d.pt.name)}"><div class="small mut">Leave blank for "Surprise pin". A hint like "Behind the dining hall" helps teams find it.</div>${miniPin(d)}<div class="small mut" style="text-align:center">Zoomed in on the pin. The green circle is the claim zone teams must stand inside.</div><div class="row" style="margin-top:8px;align-items:center;gap:6px"><div style="display:grid;grid-template-columns:repeat(3,44px);grid-template-rows:repeat(3,40px);gap:4px"><span></span><button class="sm" data-act="pinnudge" data-v="u" aria-label="Move pin up">↑</button><span></span><button class="sm" data-act="pinnudge" data-v="l" aria-label="Move pin left">←</button><span class="mut small" style="text-align:center;align-self:center">pin</span><button class="sm" data-act="pinnudge" data-v="r" aria-label="Move pin right">→</button><span></span><button class="sm" data-act="pinnudge" data-v="d" aria-label="Move pin down">↓</button><span></span></div><div class="grow"><label style="margin:0">Step</label><select id="pg-step">${[2,5,10,25].map(k=>`<option value="${k}" ${(d.step||5)===k?'selected':''}>${k} yd</option>`).join('')}</select></div></div>`:''}
@@ -1786,7 +1786,7 @@ async function runBackendCheck(){
 }
 function boostsView(){
   const n=Date.now(), g=S.mult.global;
-  let h=gameCard()+annoCard()+revealCard()+teamsCard()+backendCard();
+  let h=boostBoard()+gameCard()+annoCard()+revealCard()+teamsCard()+backendCard();
   h+=`<div class="card"><div class="row sp"><div><b>Teams can see each other</b><div class="small mut">Unlock the map for players. Leaders always see everyone.</div></div>
    <label class="sw"><input type="checkbox" id="mapvis" ${S.mapVisible?'checked':''}><span></span></label></div>
    <hr><div class="row sp"><div><b>Freeze scoreboard</b><div class="small mut">Players see frozen scores until you unfreeze (final reveal).</div></div>
@@ -2782,6 +2782,16 @@ function leaderHuntCards(){
       <div class="small" style="margin-top:4px">${!sharing?'⚠ Turn on Share my location below so kids can find you.':pos?`Last ping went out ${ago(pos.ts)}. Next in <b data-until="${pos.ts+30000}">${mmss(pos.ts+30000-Date.now())}</b>.`:'Your first ping goes out in a moment.'}</div></div>`;
   }).join('');
 }
+/* Who has a multiplier running right now. Shown to leaders and the owner so a new boost is not stacked on top of one that is still active. */
+function boostBoard(){
+  const n=Date.now(), rows=S.teams.map(t=>{
+    const bs=boostsFor(t.id), tot=bs.reduce((m,o)=>m*o.b.x,1);
+    const parts=bs.map(o=>`<span class="chip ok">${o.b.x}× ${o.src==='everyone'?'everyone':'team'}${o.left!=null?' · '+o.left+' left':''} · <b data-until="${o.b.until}">${mmss(o.b.until-n)}</b></span>`).join('');
+    return `<div class="row sp" style="padding:6px 0;border-top:1px solid var(--line)"><span style="white-space:nowrap;margin-right:8px"><span class="dot" style="background:${t.color}"></span> <b>${esc(t.short)}</b></span>
+      <span style="text-align:right">${bs.length?`${bs.length>1?`<span class="chip warn">Stacked: ${Math.round(tot*100)/100}× total</span> `:''}${parts}`:'<span class="small mut">No multiplier</span>'}</span></div>`; }).join('');
+  const any=S.teams.some(t=>boostsFor(t.id).length);
+  return `<div class="card"><div class="row sp"><b>${ic('bolt')} Multipliers active</b><span class="small mut">${any?'check before adding another':'none running'}</span></div>${rows}</div>`;
+}
 function ownerSummary(){
   if(!me.owner) return '';
   const top=S.teams.map(t=>({t,s:scoreOf(t.id).total})).sort((a,b)=>b.s-a.s)[0];
@@ -2805,7 +2815,7 @@ function expireHunts(){
 }
 function huntsView(){
   const leaders=Object.values(S.leaders);
-  let h=`<div class="card"><h3>New leader hunt</h3><div class="small mut">The leader gets a pop-up and a sound on their phone and must tap Okay before anything starts. Then kids see their location every 30 seconds. Each team that finds them gets the next code on your list.</div>
+  let h=boostBoard()+`<div class="card"><h3>New leader hunt</h3><div class="small mut">The leader gets a pop-up and a sound on their phone and must tap Okay before anything starts. Then kids see their location every 30 seconds. Each team that finds them gets the next code on your list.</div>
    <label>Leader</label><select id="hn-leader"><option value="">Choose a leader…</option>${leaders.map(l=>`<option value="${esc(l.key)}" ${hd.leader===l.key?'selected':''}>${esc(l.name)}${l.demo?' (demo)':''}${l.owner?' (owner)':''}</option>`).join('')}</select>
    <div class="small mut" style="margin-top:4px">Leaders show up here after they sign in on their phone.</div>
    <label>Codes, one per team, used in this order</label><div class="row"><input id="hn-codes" inputmode="numeric" placeholder="4821, 7302, 1159, 6644" value="${esc(hd.codes)}"><button data-act="hrand">Make list</button></div>
