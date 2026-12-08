@@ -80,6 +80,45 @@ alter table public.records enable row level security;
 revoke all on public.records from anon;
 grant select, insert, update on public.records to authenticated;
 
+
+-- 5b. Rules for proofs and challenge requests that the app also checks, enforced here so a modified phone can't skip them.
+--   * A team can have only ONE challenge request waiting in line at a time.
+--   * A player may only submit a pending proof, and the only change a player may make to a proof
+--     is to withdraw their own pending challenge request (pending -> rejected with withdrawn = true).
+--   * Judges and the owner decide proofs as before.
+create or replace function public.subs_guard() returns trigger language plpgsql security definer set search_path = public as $$
+declare r text := my_role(); isch boolean; ns text := coalesce(new.data->>'status','pending'); os text;
+begin
+  if new.coll <> 'subs' then return new; end if;
+  if r = 'player' then
+    if tg_op = 'INSERT' then
+      if ns <> 'pending' then raise exception 'players can only submit pending proofs'; end if;
+    else
+      os := coalesce(old.data->>'status','pending');
+      if (new.data->>'teamId') is distinct from (old.data->>'teamId') or (new.data->>'taskId') is distinct from (old.data->>'taskId') then
+        raise exception 'a proof cannot be moved to another team or task'; end if;
+      if ns <> os then
+        if not (os = 'pending' and ns = 'rejected' and new.data->>'withdrawn' = 'true'
+                and exists (select 1 from public.records t where t.coll = 'tasks' and t.id = new.data->>'taskId' and not t.deleted and t.data->>'type' = 'challenge')) then
+          raise exception 'players can only withdraw a pending challenge request'; end if;
+      end if;
+    end if;
+  end if;
+  if ns = 'pending' and not new.deleted then
+    isch := exists (select 1 from public.records t where t.coll = 'tasks' and t.id = new.data->>'taskId' and not t.deleted and t.data->>'type' = 'challenge');
+    if isch and exists (
+        select 1 from public.records s
+        join public.records t on t.coll = 'tasks' and t.id = s.data->>'taskId' and not t.deleted and t.data->>'type' = 'challenge'
+        where s.coll = 'subs' and not s.deleted and s.data->>'teamId' = new.data->>'teamId'
+          and coalesce(s.data->>'status','pending') = 'pending' and s.id <> new.id) then
+      raise exception 'one_challenge_in_line';
+    end if;
+  end if;
+  return new;
+end $$;
+drop trigger if exists subs_guard on public.records;
+create trigger subs_guard before insert or update on public.records for each row when (new.coll = 'subs') execute function public.subs_guard();
+
 -- 5. Who may read and write what
 create or replace function public.can_read(p_coll text, p_data jsonb) returns boolean language plpgsql stable security definer set search_path = public as $$
 declare r text := my_role();
@@ -100,7 +139,7 @@ begin
   if my_owner() then return p_coll not in ('claims','checkins'); end if;   -- claims go through the claim_* functions only
   if r = 'player' then
     return case p_coll
-      when 'subs'  then p_data->>'teamId' = t and coalesce(p_data->>'status','pending') = 'pending'
+      when 'subs'  then p_data->>'teamId' = t and coalesce(p_data->>'status','pending') in ('pending','rejected')   -- 'rejected' only for withdrawing a challenge request: see subs_guard
       when 'locs'  then p_id = k
       when 'help'  then p_data->>'key' = k
       when 'feed'  then true

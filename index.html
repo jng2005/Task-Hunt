@@ -854,7 +854,8 @@ const Sync = {
   },
   refused(x,e){
     const r=x.row; this.lastErr='refused '+r.coll+' '+e.status;
-    if(r.coll==='subs'&&!r.deleted&&(e.status===409||/duplicate|23505/.test(e.body||''))){ S.subs=S.subs.filter(s=>s.id!==r.id); persistLocal(); render(); toast('Your team already sent proof for that task.'); }
+    if(r.coll==='subs'&&!r.deleted&&/one_challenge_in_line/.test(e.body||'')){ S.subs=S.subs.filter(s=>s.id!==r.id); persistLocal(); render(); toast('Your team already has a challenge in line. Finish it or cancel it first.'); }
+    else if(r.coll==='subs'&&!r.deleted&&(e.status===409||/duplicate|23505/.test(e.body||''))){ S.subs=S.subs.filter(s=>s.id!==r.id); persistLocal(); render(); toast('Your team already sent proof for that task.'); }
     if(x.h==null) this.synced.delete(x.k); else this.synced.set(x.k,x.h);
     this.srv=new Map(); this.lastV=0;                    // re-read everything once so the server's version wins
   }
