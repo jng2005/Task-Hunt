@@ -721,6 +721,7 @@ function subFor(teamId,taskId){
 }
 const attemptsOf=t=>Math.max(1,(t&&t.attempts)|0||1);
 function attemptsUsed(teamId,taskId){ return S.subs.filter(s=>s.teamId===teamId&&s.taskId===taskId&&(s.status!=='rejected'||s.failed)).length; }
+const chStopped=(teamId,taskId)=>S.bonus.some(b=>b.id==='chstop:'+taskId+':'+teamId);
 const chName=t=>t&&t.name?t.name:(t?t.text:'');
 function scoreOf(teamId){
   let tasks=0,ch=0,bon=0;
@@ -1311,7 +1312,7 @@ function huntView(){
     else if(!sub) st=`<button class="pri sm" data-act="submit" data-id="${x.id}" ${S.gameOn?'':'disabled'}>${x.kind==='inperson'?'Request judge':'Submit proof'}</button>`;
     else if(sub.status==='pending') st=`<span class="chip warn">⏳ Waiting for a judge</span>`;
     else if(sub.status==='approved') st=`<span class="chip ${sub.pts<0?'neg':'ok'}">${sub.pts<0?'✗':'✓'} ${signed(sub.pts)}${sub.label?' · '+esc(sub.label):''}</span>`;
-    else if(sub.failed){ const left=attemptsOf(x)-attemptsUsed(me.teamId,x.id); st=`<span class="chip neg">✗ ${signed(sub.pts)} · Failed</span><button class="sm" data-act="submit" data-id="${x.id}" ${S.gameOn?'':'disabled'}>Try again (attempt ${attemptsUsed(me.teamId,x.id)+1} of ${attemptsOf(x)})</button>`; }
+    else if(sub.failed){ const left=attemptsOf(x)-attemptsUsed(me.teamId,x.id); st=`<span class="chip neg">✗ ${signed(sub.pts)} · Failed</span>`+(chStopped(me.teamId,x.id)?`<span class="chip">Stopped, no more tries</span>`:`<button class="sm" data-act="submit" data-id="${x.id}" ${S.gameOn?'':'disabled'}>Try again (attempt ${attemptsUsed(me.teamId,x.id)+1} of ${attemptsOf(x)})</button><button class="sm ghost" data-act="chstop" data-id="${x.id}">No more tries</button>`); }
     else st=`<span class="chip neg">Rejected${sub.note?': '+esc(sub.note):''}</span><button class="sm" data-act="submit" data-id="${x.id}">Try again</button>`;
     const tr=x.tier||1, first=!seenFirst[tr]; seenFirst[tr]=1; const glow=newTierGlow&&newTierGlow.team===me.teamId&&Date.now()<newTierGlow.until&&tr>=newTierGlow.from&&tr<=newTierGlow.to;
     h+=`<div class="card${glow?' newtier':''}" data-tier="${tr}" ${first?`data-tier-first="${tr}"`:''}><div class="row sp" style="align-items:flex-start"><div class="grow">${x.name?`<div><b>${esc(x.name)}</b></div><div class="small">${esc(x.text)}</div>`:`<div>${esc(x.text)}</div>`}
@@ -1709,7 +1710,7 @@ function openSubmit(id){
 /* Challenges are risky (failing can cost points) and a judge has to be standing there, so starting one takes two confirms, and a judge's result takes a confirm too. */
 function chStart1(id){
   const t=task(id); if(!t) return; if(!S.gameOn) return toast('The game is not running.');
-  if(attemptsUsed(me.teamId,id)>=attemptsOf(t)) return toast('No attempts left on this one.');
+  if(attemptsUsed(me.teamId,id)>=attemptsOf(t)||chStopped(me.teamId,id)) return toast('No attempts left on this one.');
   const worst=Math.min(...t.outcomes.map(o=>o.pts)), best=Math.max(...t.outcomes.map(o=>o.pts));
   openModal(`<h3 style="margin:0 0 6px">Start this challenge?</h3><div style="margin-bottom:8px"><b>${esc(chName(t))}</b>${t.name?`<div class="small">${esc(t.text)}</div>`:''}</div>
    <div class="small mut" style="margin-bottom:10px">Attempt ${attemptsUsed(me.teamId,id)+1} of ${attemptsOf(t)}. Win up to ${signed(best)}${worst<0?`, fail and lose ${Math.abs(worst)}`:''}. A judge has to be with you to see it.</div>
@@ -1917,7 +1918,9 @@ document.addEventListener('click',e=>{
   else if(a==='annosty'){ annoSync(); annoDraft.style=v; openAnno(); }
   else if(a==='annosend') sendAnno();
   else if(a==='annoack') ackAnno();
-  else if(a==='submit'){ const t=task(id); if(t&&t.type==='challenge'&&t.kind==='inperson') chStart1(id); else openSubmit(id); }
+  else if(a==='chstop'){ const t=task(id); if(t&&!chStopped(me.teamId,id)) openModal(`<h3 style="margin:0 0 6px">Skip your other tries?</h3><div class="small" style="margin-bottom:10px">${esc(chName(t))}: your failed result stays and your team cannot start it again.</div><div class="row"><button class="ghost grow" data-act="mclose">Keep trying</button><button class="pri grow" data-act="chstop2" data-id="${id}">Yes, stop here</button></div>`); }
+  else if(a==='chstop2'){ const t=task(id); closeModal(); if(t&&!chStopped(me.teamId,id)){ S.bonus.push({id:'chstop:'+id+':'+me.teamId,teamId:me.teamId,pts:0,reason:'Opted out of retry: '+chName(t),ts:Date.now()}); save(); render(); toast('Okay, no more tries on that one.'); } }
+    else if(a==='submit'){ const t=task(id); if(t&&t.type==='challenge'&&t.kind==='inperson') chStart1(id); else openSubmit(id); }
   else if(a==='chgo2') chStart2(id);
   else if(a==='chgo3') chStart3(id);
   else if(a==='outask') chAsk(id,+el.dataset.i);
