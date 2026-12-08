@@ -291,6 +291,8 @@ const demoCfg = (()=>{ let c={}; try{ c=JSON.parse(localStorage.getItem('th_demo
   return {side,cx,cy,dx:Math.round((cx-MW/2)/YPM),dy:Math.round((cy-MH/2)/YPM)}; })();
 const DEMO_SIDE = demoCfg.side*YPM, DEMO_BOX = {x0:demoCfg.cx-DEMO_SIDE/2, y0:demoCfg.cy-DEMO_SIDE/2, x1:demoCfg.cx+DEMO_SIDE/2, y1:demoCfg.cy+DEMO_SIDE/2};
 let DEMO_SQUARE = DEMO && (()=>{ try{ return localStorage.getItem('th_demo_map')!=='real'; }catch(e){ return true; } })();
+/* Demo only: lay the game over wherever the owner is standing. The anchor (lat, lng) is the middle of the 100 m square (or of the camp map), one map unit is one yard. */
+const ANCH = DEMO && (()=>{ try{ const a=JSON.parse(localStorage.getItem('th_demo_anchor')||'null'); return a&&isFinite(a.lat)&&isFinite(a.lng)?{lat:+a.lat,lng:+a.lng,sat:!!a.sat,ax:DEMO_SQUARE?demoCfg.cx:MW/2,ay:DEMO_SQUARE?demoCfg.cy:MH/2}:null; }catch(e){ return null; } })();
 if(DEMO_SQUARE){
   const cx=demoCfg.cx, cy=demoCfg.cy, q=DEMO_SIDE*.32, b=DEMO_BOX, put=(o,id,x,y)=>{ const s=o.find(z=>z.id===id); s.x=+x.toFixed(1); s.y=+y.toFixed(1); };
   put(SPOTS,'amph',cx-q,cy-q); put(SPOTS,'hubbard',cx+q,cy-q); put(SPOTS,'beach',cx-q,cy+q); put(SPOTS,'dock',cx+q,cy+q); put(SPOTS,'office',cx,cy);
@@ -956,12 +958,26 @@ function toastNew(){
 
 /* ================= MAP ================= */
 let lastMapOpts={}, fsOpen=false, fsVB=[0,0,MW,MH], suppressClick=0;
+/* Satellite backdrop (demo): Esri World Imagery tiles at zoom 17, placed with the same anchor math the GPS uses. */
+let _sat=null;
+function satLayer(){
+  if(_sat) return _sat; const Z=17, n=2**Z, la=ANCH.lat, ln=ANCH.lng, c=Math.cos(la*Math.PI/180);
+  const toLat=y=>Math.atan(Math.sinh(Math.PI*(1-2*y/n)))*180/Math.PI, toX=lo=>(lo+180)/360*n, toY=l=>(1-Math.log(Math.tan(l*Math.PI/180)+1/Math.cos(l*Math.PI/180))/Math.PI)/2*n;
+  const lngAt=x=>ln+(x-ANCH.ax)/YPM/(111320*c), latAt=y=>la-(y-ANCH.ay)/YPM/110574;
+  const tx0=Math.floor(toX(lngAt(0))), tx1=Math.floor(toX(lngAt(MW))), ty0=Math.floor(toY(latAt(0))), ty1=Math.floor(toY(latAt(MH)));
+  const px=lo=>ANCH.ax+(lo-ln)*c*111320*YPM, py=l=>ANCH.ay-(l-la)*110574*YPM; let g=`<rect width="${MW}" height="${MH}" fill="#0f2238"/>`;
+  for(let ty=ty0;ty<=ty1;ty++) for(let tx=tx0;tx<=tx1;tx++){
+    const lo0=tx/n*360-180, lo1=(tx+1)/n*360-180, la0=toLat(ty), la1=toLat(ty+1), x=px(lo0), y=py(la0);
+    g+=`<image href="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${Z}/${ty}/${tx}" x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${(px(lo1)-x+.6).toFixed(2)}" height="${(py(la1)-y+.6).toFixed(2)}" preserveAspectRatio="none"/>`; }
+  g+=`<text x="6" y="${MH-6}" fill="#fff" font-size="10" opacity=".8">Imagery © Esri</text>`;
+  return _sat=`<svg x="0" y="0" width="${MW}" height="${MH}" viewBox="0 0 ${MW} ${MH}" overflow="hidden" preserveAspectRatio="none">${g}</svg>`;
+}
 function mapSVG(o){
   if(!o.fs&&!o.mini) lastMapOpts=o;
   const vb=o.vb||[0,0,MW,MH], k=Math.max(.35,vb[2]/MW), n=Date.now();
   const live=S.pings.filter(p=>p.deadline>n), act=new Set(live.map(p=>p.spot)), zones={}; live.forEach(p=>zones[p.spot]=p.zone||15);
   const halo=w=>`stroke="#0b1624" stroke-width="${(w*k).toFixed(2)}" paint-order="stroke" stroke-linejoin="round"`;
-  let s=`<svg class="map" viewBox="${vb.map(v=>+v.toFixed(2)).join(' ')}" data-place="${o.place?1:0}" ${o.fs?'data-fs="1"':''}><use href="#campmap"/>`;
+  let s=`<svg class="map" viewBox="${vb.map(v=>+v.toFixed(2)).join(' ')}" data-place="${o.place?1:0}" ${o.fs?'data-fs="1"':''}>${ANCH&&ANCH.sat?satLayer():'<use href="#campmap"/>'}`;
   if(DEMO_SQUARE){ const b=DEMO_BOX; s+=`<rect x="${b.x0}" y="${b.y0}" width="${DEMO_SIDE}" height="${DEMO_SIDE}" fill="#ffffff10" stroke="#ffc857" stroke-width="${2*k}" stroke-dasharray="${8*k} ${6*k}"/><text x="${(b.x0+b.x1)/2}" y="${b.y1+16*k}" fill="#ffc857" font-size="${13*k}" font-weight="700" text-anchor="middle" ${halo(4)}>Demo area · ${demoCfg.side} m × ${demoCfg.side} m</text>`; }
   const pins=[], seen=new Set(); live.forEach(p=>{ if(p.pt&&!seen.has(p.spot)){ seen.add(p.spot); pins.push({id:p.spot,name:p.pt.name,x:p.pt.x,y:p.pt.y}); } });
   if(me&&me.owner&&pingDraft.pt) pins.push({id:'__pin',name:pingDraft.pt.name,x:pingDraft.pt.x,y:pingDraft.pt.y});
@@ -1032,6 +1048,7 @@ function getFit(){
   fitCache={lat0,lng0,cl,ar,ai,br:xc-(ar*ec+ai*nc),bi:yc-(-ar*nc+ai*ec)}; return fitCache;
 }
 function rawXY(lat,lng){
+  if(ANCH) return {x:ANCH.ax+(lng-ANCH.lng)*Math.cos(ANCH.lat*Math.PI/180)*111320*YPM, y:ANCH.ay-(lat-ANCH.lat)*110574*YPM};
   const f=getFit();
   if(f){ const e=(lng-f.lng0)*f.cl*111320, n=(lat-f.lat0)*110574; return {x:f.ar*e+f.ai*n+f.br, y:-f.ar*n+f.ai*e+f.bi}; }
   return {x:(lng-BOUNDS.lng[0])/(BOUNDS.lng[1]-BOUNDS.lng[0])*MW, y:(1-(lat-BOUNDS.lat[0])/(BOUNDS.lat[1]-BOUNDS.lat[0]))*MH};
@@ -1208,9 +1225,9 @@ function updateBoost(){ const e=$('#edge'); if(!e) return; e.classList.toggle('o
 let heading=null, promptedPing={};
 const COMP=['north','north-east','east','south-east','south','south-west','west','north-west'];
 function haversine(a,b,c,d){ const R=6371000,p=Math.PI/180,dl=(c-a)*p,dg=(d-b)*p,x=Math.sin(dl/2)**2+Math.cos(a*p)*Math.cos(c*p)*Math.sin(dg/2)**2; return 2*R*Math.asin(Math.sqrt(x)); }
-function distYd(loc,sp){ const c=S.calib&&S.calib[sp.id]; if(loc&&loc.lat!=null&&c) return haversine(loc.lat,loc.lng,c.lat,c.lng)*1.09361; return dist(loc,sp); }
+function distYd(loc,sp){ if(ANCH) return dist(loc,sp); const c=S.calib&&S.calib[sp.id]; if(loc&&loc.lat!=null&&c) return haversine(loc.lat,loc.lng,c.lat,c.lng)*1.09361; return dist(loc,sp); }
 function bearingTo(loc,sp){
-  const c=S.calib&&S.calib[sp.id];
+  const c=ANCH?null:S.calib&&S.calib[sp.id];
   if(loc&&loc.lat!=null&&c){ const p=Math.PI/180, y=Math.sin((c.lng-loc.lng)*p)*Math.cos(c.lat*p), x=Math.cos(loc.lat*p)*Math.sin(c.lat*p)-Math.sin(loc.lat*p)*Math.cos(c.lat*p)*Math.cos((c.lng-loc.lng)*p); return (Math.atan2(y,x)/p+360)%360; }
   return (Math.atan2(sp.x-loc.x,-(sp.y-loc.y))*180/Math.PI+360)%360;
 }
@@ -2068,6 +2085,11 @@ document.addEventListener('click',e=>{
   else if(a==='demobox'){ const g=i=>parseFloat((document.getElementById(i)||{}).value); const c={side:g('dm-side')||100,dx:g('dm-dx')||0,dy:g('dm-dy')||0};
     try{ localStorage.setItem('th_demo_box',JSON.stringify(c)); }catch(e){} location.reload(); }
   else if(a==='demoboxreset'){ try{ localStorage.removeItem('th_demo_box'); }catch(e){} location.reload(); }
+  else if(a==='demoanchor'){ if(!navigator.geolocation) return toast('This browser has no location.'); toast('Getting your location…');
+    navigator.geolocation.getCurrentPosition(p=>{ setAnchor(p.coords.latitude,p.coords.longitude,true); },e=>toast('Could not get your location. Allow it for this site, or type latitude and longitude below.'),{enableHighAccuracy:true,timeout:20000}); }
+  else if(a==='demoanchorll'){ const la=parseFloat(($('#dm-lat')||{}).value), ln=parseFloat(($('#dm-lng')||{}).value); if(!isFinite(la)||!isFinite(ln)||Math.abs(la)>90||Math.abs(ln)>180) return toast('Enter a latitude and a longitude.'); setAnchor(la,ln,ANCH?ANCH.sat:true); }
+  else if(a==='demosat'){ setAnchor(ANCH.lat,ANCH.lng,!ANCH.sat); }
+  else if(a==='demoanchorclear'){ try{ localStorage.removeItem('th_demo_anchor'); }catch(e){} location.reload(); }
   else if(a==='demomap'){ try{ localStorage.setItem('th_demo_map', DEMO_SQUARE?'real':'square'); }catch(e){} location.reload(); }
   else if(a==='botsToggle'){ toggleBots(); closeModal(); }
   else if(a==='reset'){ S=seed(); closeModal(); save(); toast('Demo reset.'); }
@@ -2615,6 +2637,7 @@ function huntsView(){
 
 /* ================= DEMO TOOLS (simulated other teams) ================= */
 let botTimer=null;
+function setAnchor(lat,lng,sat){ try{ localStorage.setItem('th_demo_anchor',JSON.stringify({lat,lng,sat})); }catch(e){} location.reload(); }
 function openDemo(){
   openModal(`<h3 style="margin:0 0 6px">Demo tools</h3><div class="mut small" style="margin-bottom:10px">Prototype only. These simulate a busy camp so you can see the live parts without 20 phones.</div>
    <button class="${botTimer?'bad':'pri'}" style="width:100%" data-act="botsToggle">${botTimer?'Stop simulated teams':'Start simulated teams'}</button>
@@ -2626,6 +2649,10 @@ function openDemo(){
      <div class="grow"><label>North/south (m)</label><input id="dm-dy" type="number" value="${demoCfg.dy}"></div></div>
      <div class="small mut" style="margin:4px 0 6px">Location is measured from the middle of the map (+ is east / south). The 5 spots and 6 edge points rescale to fit. Page reloads.</div>
      <div class="row"><button class="pri sm" data-act="demobox">Apply</button><button class="sm" data-act="demoboxreset">Reset to 100 m</button></div></div>`:''}
+   <div class="card" style="margin:0 0 8px;padding:10px"><b class="small">Put the game on my location</b>
+     <div class="small mut" style="margin:4px 0 6px">${ANCH?`Game is laid over ${ANCH.lat.toFixed(5)}, ${ANCH.lng.toFixed(5)} (middle of the ${DEMO_SQUARE?'square':'camp map'}). Real phones here use real GPS against the spots. Nothing is written to the server.`:'Takes your current GPS position as the middle of the game area, so the spots land where you are. Demo only; the real coordinates are never changed.'}</div>
+     <div class="row"><button class="pri sm" data-act="demoanchor">Use my current location</button>${ANCH?`<button class="sm ${ANCH.sat?'on':''}" data-act="demosat">Satellite ${ANCH.sat?'on':'off'}</button><button class="ghost sm" data-act="demoanchorclear">Clear</button>`:''}</div>
+     <div class="row" style="margin-top:6px"><div class="grow"><label>Latitude</label><input id="dm-lat" inputmode="decimal" value="${ANCH?ANCH.lat:''}"></div><div class="grow"><label>Longitude</label><input id="dm-lng" inputmode="decimal" value="${ANCH?ANCH.lng:''}"></div><button class="sm" style="align-self:flex-end" data-act="demoanchorll">Set</button></div></div>
    <button style="width:100%;margin-bottom:8px" data-act="simoff">${simOffline?'Bring signal back':'Simulate no signal (this phone)'}</button>
    <button style="width:100%;margin-bottom:8px" data-act="setup">Open phone setup</button>
    <button class="bad" style="width:100%" data-act="reset">Reset everything</button>
