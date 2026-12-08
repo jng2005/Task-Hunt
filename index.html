@@ -352,28 +352,30 @@ const TASKS_SEED = [
  [4,'video','Video',1,'David and Goliath: smallest teammate hits the biggest with a soft snowball','',3],
  [4,'photo','Photo',1,'Bury a teammate lying down in the snow up to the neck','',3]
 ];
-/* [text, kind, proof label, [[outcome label, pts],...], flag] */
+/* [name, description, tier, attempts, win pts, fail pts, who judges, flag] */
 const CH_SEED = [
- ['Eat a whole iceberg lettuce','inperson','See Josh',[['Finished it',5]]],
- ['1 member eats 1 pack of saltine crackers in under 1.5 minutes','inperson','See Josh',[['Under 1.5 min',5],['Failed',-1]]],
- ['Find Josh T., stick your face in the lake and hold your breath for over 30s','inperson','Find Josh T.',[['Held 30s+',5],['Failed',-2]],'safety'],
- ['Cut a banana in half within 5% margin of error','inperson','See Josh',[['Within 5%',4],['Missed',-1]]],
- ['Present the perfect snowball to Jason','inperson','See Jason',[['Perfect snowball',3],['Not perfect',-3]],'weather'],
- ['Secret question...','inperson','See Josh',[['Correct',8],['Wrong',-2]]],
- ['Eat a whole pack of Haribo gummy bears in under 1 minute','inperson','See Josh',[['Under 1 min',6],['Failed',-3]]],
- ['Make Jinny laugh with an appropriate joke','inperson','See Jinny',[['Laughed',4],['No laugh',-3]],'tbd'],
- ['20 pushups with Josh (cadence at his discretion)','inperson','See Josh',[['Clean 20',5],['1 mistake',4],['2 mistakes',3],['Failed',-1]],'tbd'],
- ["Pronounce the world's longest town name",'inperson','See Josh',[['Nailed it',10],['Failed',-2]]],
- ['Make a gift bag for Crissie with your own personal items (ranked)','inperson','Bring to Josh',[['1st place',3],['2nd place',2],['3rd place',-1],['4th place',-3]],'ranked']
+ ['Saltine Speedrun','Finish a pack of saltine crackers in 90 seconds',1,2,6,-2],
+ ['Lettuce Eat!','Eat a whole head of lettuce',1,1,4,-2],
+ ['Nature Valley','Eat a Nature Valley bar without hands, on a plate. The plate must be crumb free within 1 minute.',1,1,2,-2],
+ ['Water Chug','Chug a full 16 oz water bottle without putting the bottle down',1,1,1,-1],
+ ['Color Candy','5 packs of M&Ms are mixed. Each teammate is responsible for one color to eat. All candies must be eaten. 30 second timed challenge.',2,1,3,-3],
+ ['Spelling Bee',"A teammate spells three words from the judges' word list",2,2,4,-2],
+ ['The Human Clock','Estimate 47 seconds without looking at a clock, within 2 seconds (45 to 49 seconds)',2,2,3,-2],
+ ['Banana Surgeon','Cut a banana in half within a 3% margin of error',2,1,4,-1],
+ ['Pushups with Josh','20 pushups with Josh, cadence & pushup variation at his discretion',2,1,5,-3,'Josh'],
+ ['Pour Precision','Pour out XX ml (the judge decides the amount) of water within 10 ml margin of error',3,2,4,-2],
+ ['A Circular Circle','Draw a perfect circle. The judges decide.',3,2,2,-3],
+ ['Memory Master','Memorize 15 objects in 30 seconds. Recall at least 12 of them.',3,1,3,-2],
+ ['Asian Arithmetic','Count backward from 100 to 0 in intervals of 7 in 45 seconds without mistakes',3,1,3,-3],
+ ['Gummy Gulp','Eat a whole pack of Haribo gummy bears in under 2 minutes',3,1,5,-3,'Josh']
 ];
-const CH_TIER = [1,1,2,1,1,3,2,1,2,3,2];
 const ORD = ['1st','2nd','3rd','4th'];
 const FLAG_TEXT = {weather:'Weather / season dependent', safety:'Safety review (cold water)', tbd:'Points to confirm', contest:'Contest: one winner', ranked:'Ranked by judges'};
 
 function seed(){
   const tasks = [];
   TASKS_SEED.forEach((r,i)=>tasks.push({id:'t'+(i+1),type:'task',pts:r[0],kind:r[1],label:r[2],need:r[3],text:r[4],flag:r[5]||'',off:false,tier:r[6]}));
-  CH_SEED.forEach((r,i)=>tasks.push({id:'c'+(i+1),type:'challenge',kind:r[1],label:r[2],need:1,text:r[0],outcomes:r[3].map(o=>({label:o[0],pts:o[1]})),flag:r[4]||'',off:false}));
+  CH_SEED.forEach((r,i)=>tasks.push({id:'c'+(i+1),type:'challenge',kind:'inperson',label:'See '+(r[6]||'a judge'),need:1,name:r[0],text:r[1],tier:r[2],attempts:r[3],outcomes:[{label:'Win',pts:r[4]},{label:'Fail',pts:r[5]}],flag:'',off:false}));
   return norm({v:1,gameOn:false,game:{state:'idle'},help:[],reveal:null,tierAt:{},calib:{},mapVisible:false,freeze:false,frozen:null,
     teams:TEAM_DEFS, tasks, subs:[], pings:[], bonus:[], feed:[],
     leaders:DEMO?{bot_leader:{key:'bot_leader',name:'Jamie',demo:true,ts:Date.now()}}:{}, hunts:[], huntPos:{},
@@ -396,7 +398,7 @@ function norm(o){ if(!o) return o; o.msgs=o.msgs||[]; o.leaders=o.leaders||{}; o
   o.tiers=o.tiers||{2:15,3:35}; o.tierTeam=o.tierTeam||{}; o.tierAt=o.tierAt||{}; o.help=o.help||[]; o.calib=o.calib||{}; o.cpts=o.cpts||[]; o.reveal=o.reveal||null;
   (o.feed||[]).forEach(f=>{ if(!f.id) f.id='e'+(f.ts||0).toString(36)+String(f.text||'').length; });
   if(!o.game) o.game={state:o.gameOn?'running':'idle',dur:90*60000,startedAt:Date.now(),endsAt:o.gameOn?Date.now()+90*60000:0,remain:0};
-  (o.tasks||[]).forEach(t=>{ if(t.tier==null && !t.flash){ t.tier = t.type==='challenge' ? (CH_TIER[(parseInt(String(t.id).slice(1),10)||1)-1]||1) : (t.pts>=4?3:t.pts>=3?2:1); } });
+  (o.tasks||[]).forEach(t=>{ if(t.tier==null && !t.flash){ t.tier = t.type==='challenge' ? 1 : (t.pts>=4?3:t.pts>=3?2:1); } });
   return o; }
 function load(){ try{ const r=localStorage.getItem(KEY); if(r) return norm(JSON.parse(r));}catch(e){} return mem?norm(JSON.parse(mem)):null; }
 function save(){ try{ S.savedAt=Date.now(); }catch(e){}
@@ -717,6 +719,9 @@ function subFor(teamId,taskId){
   const list=S.subs.filter(s=>s.teamId===teamId && s.taskId===taskId);
   return list.find(s=>s.status!=='rejected') || list[list.length-1] || null;
 }
+const attemptsOf=t=>Math.max(1,(t&&t.attempts)|0||1);
+function attemptsUsed(teamId,taskId){ return S.subs.filter(s=>s.teamId===teamId&&s.taskId===taskId&&(s.status!=='rejected'||s.failed)).length; }
+const chName=t=>t&&t.name?t.name:(t?t.text:'');
 function scoreOf(teamId){
   let tasks=0,ch=0,bon=0;
   S.subs.forEach(s=>{ if(s.teamId===teamId && s.status==='approved'){ const t=task(s.taskId); if(t&&t.type==='challenge') ch+=s.pts; else tasks+=s.pts; }});
@@ -1292,7 +1297,7 @@ function huntView(){
     <div style="text-align:right"><div class="mut small">${frozenFor()?'Scores frozen':'Rank'}</div><div class="big">${frozenFor()?ic('snow'):'#'+rank}</div></div></div>`;
   h+=tierCard();
   h+=`<div class="seg"><button class="${seg==='task'?'on':''}" data-act="seg" data-v="task">Tasks</button><button class="${seg==='challenge'?'on':''}" data-act="seg" data-v="challenge">Challenges</button></div>`;
-  if(seg==='challenge') h+=`<div class="small mut">Challenges can cost points if you fail. One attempt per team. Multipliers only boost winnings, never penalties.</div>`;
+  if(seg==='challenge') h+=`<div class="small mut">Challenges can cost points if you fail. Each one lists how many attempts your team gets, and every failed attempt costs points. Multipliers only boost winnings, never penalties.</div>`;
   const curT=tierOf(me.teamId), listAll=S.tasks.filter(x=>x.type===seg && !x.off && !x.flash), seenFirst={};
   const vis=listAll.filter(x=>(x.tier||1)<=curT), okN=vis.filter(x=>{ const q=subFor(me.teamId,x.id); return q&&q.status==='approved'; }).length, waitN=vis.filter(x=>{ const q=subFor(me.teamId,x.id); return q&&q.status==='pending'; }).length;
   if(!pre&&vis.length) h+=`<div class="prog"><div class="row sp"><b>${okN} of ${vis.length} done</b><span class="small mut">${waitN?waitN+' waiting for a judge':''}</span></div><div class="bar-bg" style="margin:6px 0 8px"><div class="bar-fg" style="width:${Math.max(2,okN/vis.length*100)}%;background:var(--ok)"></div></div>
@@ -1306,10 +1311,11 @@ function huntView(){
     else if(!sub) st=`<button class="pri sm" data-act="submit" data-id="${x.id}" ${S.gameOn?'':'disabled'}>${x.kind==='inperson'?'Request judge':'Submit proof'}</button>`;
     else if(sub.status==='pending') st=`<span class="chip warn">⏳ Waiting for a judge</span>`;
     else if(sub.status==='approved') st=`<span class="chip ${sub.pts<0?'neg':'ok'}">${sub.pts<0?'✗':'✓'} ${signed(sub.pts)}${sub.label?' · '+esc(sub.label):''}</span>`;
+    else if(sub.failed){ const left=attemptsOf(x)-attemptsUsed(me.teamId,x.id); st=`<span class="chip neg">✗ ${signed(sub.pts)} · Failed</span><button class="sm" data-act="submit" data-id="${x.id}" ${S.gameOn?'':'disabled'}>Try again (attempt ${attemptsUsed(me.teamId,x.id)+1} of ${attemptsOf(x)})</button>`; }
     else st=`<span class="chip neg">Rejected${sub.note?': '+esc(sub.note):''}</span><button class="sm" data-act="submit" data-id="${x.id}">Try again</button>`;
     const tr=x.tier||1, first=!seenFirst[tr]; seenFirst[tr]=1; const glow=newTierGlow&&newTierGlow.team===me.teamId&&Date.now()<newTierGlow.until&&tr>=newTierGlow.from&&tr<=newTierGlow.to;
-    h+=`<div class="card${glow?' newtier':''}" data-tier="${tr}" ${first?`data-tier-first="${tr}"`:''}><div class="row sp" style="align-items:flex-start"><div class="grow"><div>${esc(x.text)}</div>
-      <div style="margin-top:6px">${ptsChips(x)}<span class="chip">${ic(x.kind==='inperson'?'person':x.kind==='video'?'video':'camera')} ${esc(x.label)}</span></div>${sub?`<div class="small mut" style="margin-top:6px">Submitted by <b>${esc(sub.player)}</b> · ${ago(sub.ts)}</div>`:''}</div></div>
+    h+=`<div class="card${glow?' newtier':''}" data-tier="${tr}" ${first?`data-tier-first="${tr}"`:''}><div class="row sp" style="align-items:flex-start"><div class="grow">${x.name?`<div><b>${esc(x.name)}</b></div><div class="small">${esc(x.text)}</div>`:`<div>${esc(x.text)}</div>`}
+      <div style="margin-top:6px">${ptsChips(x)}${x.type==='challenge'&&attemptsOf(x)>1?`<span class="chip">${attemptsOf(x)} attempts</span>`:''}<span class="chip">${ic(x.kind==='inperson'?'person':x.kind==='video'?'video':'camera')} ${esc(x.label)}</span></div>${sub?`<div class="small mut" style="margin-top:6px">Submitted by <b>${esc(sub.player)}</b> · ${ago(sub.ts)}</div>`:''}</div></div>
       <div class="row sp" style="margin-top:8px">${st}</div></div>`;
   });
   if(!pre&&hideComp&&vis.length&&!shown) h+=`<div class="card mut">Everything unlocked is done. Nice work.</div>`;
@@ -1385,7 +1391,7 @@ function queueView(){
   pend.forEach(s=>{
     const t=task(s.taskId), tm=team(s.teamId);
     h+=`<div class="card" style="border-left:4px solid ${tm.color}"><div class="row sp"><b>${esc(tm.short)}</b><span class="small mut">${esc(s.player)} · ${ago(s.ts)}</span></div>
-      <div style="margin:4px 0">${esc(t?t.text:'?')}</div>
+      <div style="margin:4px 0">${t&&t.name?`<b>${esc(t.name)}</b>${t.type==='challenge'?` <span class="small mut">attempt ${attemptsUsed(s.teamId,t.id)} of ${attemptsOf(t)}</span>`:''}<div class="small">${esc(t.text)}</div>`:esc(t?t.text:'?')}</div>
       <div>${t?ptsChips(t):''}${s.mult>1?`<span class="chip ok">${ic('bolt')} ${s.mult}× when submitted</span>`:''}${t&&t.flag==='contest'?`<span class="chip warn">Contest: approve one winner, reject the rest</span>`:''}${t&&t.flag==='safety'?`<span class="chip warn">Safety: keep it short and supervised</span>`:''}</div>`;
     if(s.media&&s.media.length) h+=`<div class="thumbs big">${s.media.map((m,i)=>`<div class="mt">${m.kind==='video'?`<video src="${mediaSrc(m)}" controls playsinline preload="metadata"></video>`:`<img src="${mediaSrc(m)}" alt="proof" data-act="mview" data-sid="${s.id}" data-i="${i}">`}<button class="fsb" data-act="mview" data-sid="${s.id}" data-i="${i}" aria-label="Open full screen">${ic('expand')}</button></div>`).join('')}</div>`;
     else h+=`<div class="small mut" style="margin:6px 0">${t&&t.type==='challenge'?'Challenge started: the team is with you or on their way.':t&&t.kind==='inperson'?'In-person check: the team will find you.':'(no media attached)'}</div>`;
@@ -1703,14 +1709,15 @@ function openSubmit(id){
 /* Challenges are risky (failing can cost points) and a judge has to be standing there, so starting one takes two confirms, and a judge's result takes a confirm too. */
 function chStart1(id){
   const t=task(id); if(!t) return; if(!S.gameOn) return toast('The game is not running.');
+  if(attemptsUsed(me.teamId,id)>=attemptsOf(t)) return toast('No attempts left on this one.');
   const worst=Math.min(...t.outcomes.map(o=>o.pts)), best=Math.max(...t.outcomes.map(o=>o.pts));
-  openModal(`<h3 style="margin:0 0 6px">Start this challenge?</h3><div style="margin-bottom:8px"><b>${esc(t.text)}</b></div>
-   <div class="small mut" style="margin-bottom:10px">Win up to ${signed(best)}${worst<0?`, fail and lose ${Math.abs(worst)}`:''}. A judge has to be with you to see it.</div>
+  openModal(`<h3 style="margin:0 0 6px">Start this challenge?</h3><div style="margin-bottom:8px"><b>${esc(chName(t))}</b>${t.name?`<div class="small">${esc(t.text)}</div>`:''}</div>
+   <div class="small mut" style="margin-bottom:10px">Attempt ${attemptsUsed(me.teamId,id)+1} of ${attemptsOf(t)}. Win up to ${signed(best)}${worst<0?`, fail and lose ${Math.abs(worst)}`:''}. A judge has to be with you to see it.</div>
    <div class="row"><button class="ghost grow" data-act="mclose">Not yet</button><button class="pri grow" data-act="chgo2" data-id="${id}">Yes, we want to try</button></div>`);
 }
 function chStart2(id){
   const t=task(id); if(!t) return;
-  openModal(`<h3 style="margin:0 0 6px">Final check</h3><div style="margin-bottom:8px">${esc(t.text)}</div>
+  openModal(`<h3 style="margin:0 0 6px">Final check</h3><div style="margin-bottom:8px"><b>${esc(chName(t))}</b></div>
    <div class="banner warn small" style="margin-bottom:10px">Your whole team is here, a judge is next to you, and you are ready to go. The judges are told the moment you press Start.</div>
    <div class="row"><button class="ghost grow" data-act="mclose">Back out</button><button class="pri grow" data-act="chgo3" data-id="${id}">Start challenge now</button></div>`);
 }
@@ -1721,14 +1728,23 @@ function chAsk(id,i){
   const t=task(s.taskId), tm=team(s.teamId), inp=$('#rn-'+id); chNote=inp?inp.value.trim():'';
   const o=i>=0?t.outcomes[i]:null, p=o?(o.pts>0?Math.round(o.pts*s.mult):o.pts):0;
   openModal(`<h3 style="margin:0 0 6px">${o?'Confirm the result':'Reject this challenge?'}</h3>
-   <div class="small mut">${esc(tm.name)}</div><div style="margin:2px 0 8px">${esc(t.text)}</div>
+   <div class="small mut">${esc(tm.name)}</div><div style="margin:2px 0 8px"><b>${esc(chName(t))}</b><div class="small">${esc(t.text)}</div></div>
    ${o?`<div class="card" style="text-align:center;margin:0 0 10px"><div style="font-size:20px;font-weight:800">${esc(o.label)}</div><div style="font-size:26px;font-weight:800;color:var(--${p>=0?'ok':'bad'})">${signed(p)} points</div></div>`:`<div class="small mut" style="margin-bottom:10px">No points either way. The team can try again.${chNote?` Reason: ${esc(chNote)}`:''}</div>`}
    <div class="row"><button class="ghost grow" data-act="mclose">Go back</button><button class="pri grow" data-act="chok" data-id="${id}" data-i="${i}">${o?'Confirm':'Yes, reject'}</button></div>`);
+}
+function failRetry(s,t,o){
+  /* A failed attempt that still leaves tries: the submission closes as failed (so the team can start again) and the penalty is booked separately. */
+  const tm=team(s.teamId), n=attemptsUsed(s.teamId,s.taskId);
+  s.status='rejected'; s.failed=true; s.pts=o.pts; s.label=o.label; s.note=chNote||s.note||''; s.judge=me.name; s.jts=Date.now();
+  S.bonus.push({id:'chf:'+s.id,teamId:s.teamId,pts:o.pts,reason:`Failed ${chName(t)} (attempt ${n} of ${attemptsOf(t)})`,ts:Date.now()});
+  ev(`${tm.short} failed ${chName(t)} (${signed(o.pts)}), ${attemptsOf(t)-n} ${attemptsOf(t)-n===1?'try':'tries'} left`,['all']);
+  save();
 }
 function chConfirm(id,i){
   const s=S.subs.find(x=>x.id===id); closeModal(); if(!s||s.status!=='pending') return toast('Someone already decided this one.');
   const t=task(s.taskId), o=i>=0?t.outcomes[i]:null;
-  if(o) decide(id,'approved',o.pts>0?Math.round(o.pts*s.mult):o.pts,o.label,chNote); else decide(id,'rejected',0,'',chNote);
+  if(o&&o.pts<0&&attemptsUsed(s.teamId,s.taskId)<attemptsOf(t)){ failRetry(s,t,o); }
+  else if(o) decide(id,'approved',o.pts>0?Math.round(o.pts*s.mult):o.pts,o.label,chNote); else decide(id,'rejected',0,'',chNote);
   toast(o?'Result saved.':'Rejected.');
 }
 function renderSubmit(){
