@@ -381,6 +381,24 @@ button.boostbar{background:linear-gradient(180deg,#2c5a46,#244a39);border-width:
 .big{transition:color .3s ease}
 .chip,.pill,.badge{transition:background .25s ease,color .25s ease}
 @media (prefers-reduced-motion:reduce){#modal .sheet,.toast,#app *{animation:none!important;transition:none!important}}
+
+/* ---- line fixes: the status row is a button, keep it flat with a single hairline ---- */
+.statusbar,.statusbar:active:not(:disabled){background:transparent!important;box-shadow:none!important;text-shadow:none;transform:none;border:0!important;border-radius:0;font-weight:600}
+.statusrow{border-bottom:1px solid rgba(255,255,255,.1);margin:-4px 0 8px}
+.statusrow .statusbar{border:0!important}
+.statusbar:not(.in-row){border-bottom:1px solid rgba(255,255,255,.1)!important}
+.statusrow .statusbar:not(.in-row){border-bottom:0!important}
+
+/* ---- smoothness + cleanup ---- */
+body{background:linear-gradient(180deg,#22404c 0,#16232b 380px,#121c23 100%) no-repeat,#121c23}
+html{-webkit-tap-highlight-color:transparent;overscroll-behavior-y:none;scroll-behavior:smooth}
+button,input,select,textarea,label,.card[data-act],[data-act]{touch-action:manipulation}
+nav.bar{transform:translateZ(0);will-change:transform}
+.card,.banner,.tiergate{transition:opacity .25s ease,transform .25s ease,box-shadow .2s ease}
+.thumbs img,.thumbs video{transition:opacity .3s ease}
+img{content-visibility:auto}
+.toast{will-change:transform,opacity}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 </style>
 <script src="config.js"></script>
 </head>
@@ -1539,7 +1557,8 @@ function huntView(){
     const need=S.tiers[tr], items=locked.filter(x=>(x.tier||1)===tr);
     h+=`<div class="tiergate"><div class="row sp"><b>${ic('lock')} Tier ${tr}</b><span class="small mut">${items.length} ${seg==='task'?'task':'challenge'}${items.length>1?'s':''}</span></div>
       <div class="small mut">${need!=null?`Unlocks at ${need} pts. You have ${tot}.`:'Locked for now.'}</div>${need!=null?`<div class="bar-bg"><div class="bar-fg" style="width:${Math.max(2,Math.min(100,tot/need*100))}%;background:var(--accent)"></div></div>`:''}</div>`;
-    items.forEach(x=>{ h+=lockedCard(x,need); });
+    items.slice(0,2).forEach(x=>{ h+=lockedCard(x,need); });
+    if(items.length>2) h+=`<div class="small mut" style="text-align:center;margin:-2px 0 8px">+${items.length-2} more ${seg==='task'?'tasks':'challenges'} in Tier ${tr}</div>`;
   });
   return h;
 }
