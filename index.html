@@ -1646,8 +1646,8 @@ function queueView(mode){
       h+=`<div class="row" style="flex-wrap:wrap;margin-top:6px">${t.outcomes.map((o,i)=>{ const p=o.pts>0?Math.round(o.pts*s.mult):o.pts; return `<button class="sm ${o.pts>0?'ok':'bad'}" data-act="outask" data-id="${s.id}" data-i="${i}">${esc(o.label)} ${signed(p)}</button>`; }).join('')}</div>`;
       h+=`<div class="row" style="margin-top:8px"><input id="rn-${s.id}" placeholder="Reject reason (optional)"><button class="bad sm" data-act="rejask" data-id="${s.id}">Reject</button></div>`;
     } else {
-      h+=`<div class="row" style="margin-top:8px"><div style="width:84px"><label style="margin:0">Points</label><input id="pt-${s.id}" type="number" value="${Math.round((t?t.pts:0)*s.mult)}"></div>
-        <div class="grow"><label style="margin:0">Note / reject reason</label><input id="rn-${s.id}" placeholder="Optional"></div></div>
+      h+=`<input id="pt-${s.id}" type="hidden" value="${Math.round((t?t.pts:0)*s.mult)}">
+        <div style="margin-top:8px"><label style="margin:0">Note / reject reason</label><input id="rn-${s.id}" placeholder="Optional"></div>
         <div class="row" style="margin-top:8px"><button class="ok grow" data-act="approve" data-id="${s.id}">Approve</button><button class="bad grow" data-act="reject" data-id="${s.id}">Reject</button></div>`;
     }
     return h+`</div>`; };
