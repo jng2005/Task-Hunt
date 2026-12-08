@@ -2857,6 +2857,7 @@ function leaderHuntCards(){
 }
 /* Who has a multiplier running right now. Shown to leaders and the owner so a new boost is not stacked on top of one that is still active. */
 function boostBoard(){
+  if(!(me&&me.owner)) return '';   /* only the owner issues multipliers, so only the owner needs the board */
   const n=Date.now(), rows=S.teams.map(t=>{
     const bs=boostsFor(t.id), tot=bs.reduce((m,o)=>m*o.b.x,1);
     const parts=bs.map(o=>`<span class="chip ok">${o.b.x}× ${o.src==='everyone'?'everyone':'team'}${o.left!=null?' · '+o.left+' left':''} · <b data-until="${o.b.until}">${mmss(o.b.until-n)}</b></span>`).join('');
