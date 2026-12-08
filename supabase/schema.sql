@@ -176,7 +176,7 @@ declare
   uid uuid := auth.uid(); fails int; nm text := left(trim(coalesce(p_name,'')), 20);
   norm text := lower(regexp_replace(coalesce(p_pin,''), '[^a-zA-Z0-9]', '', 'g'));
   o text; l text; j text; pc text; role_out text; owner_out boolean := false; granted boolean := false;
-  tm text := p_team;
+  tm text := p_team; k0 text; kk text;
 begin
   if uid is null then return jsonb_build_object('ok', false, 'msg', 'Not signed in. Reload the page.'); end if;
   if nm = '' then return jsonb_build_object('ok', false, 'msg', 'Add your name.'); end if;
@@ -204,9 +204,16 @@ begin
   end if;
   insert into join_attempts (user_id, ok) values (uid, granted);
   if not granted then return jsonb_build_object('ok', false, 'msg', 'That code is not right.'); end if;
-  insert into members (user_id, key, role, owner, name, team_id) values (uid, p_key, role_out, owner_out, nm, tm)
+  -- Signing in again is a sign-in, not a new person: keep this phone's old key, or take over the key of the same name on the same team
+  kk := p_key;
+  select key into k0 from members where user_id = uid and role = role_out;
+  if k0 is null then
+    select key into k0 from members where role = role_out and lower(name) = lower(nm) and coalesce(team_id,'') = coalesce(tm,'') and user_id <> uid order by created_at desc limit 1;
+  end if;
+  if k0 is not null and (role_out = 'player' or role_out = 'judge') then kk := k0; end if;
+  insert into members (user_id, key, role, owner, name, team_id) values (uid, kk, role_out, owner_out, nm, tm)
     on conflict (user_id) do update set key = excluded.key, role = excluded.role, owner = excluded.owner, name = excluded.name, team_id = excluded.team_id;
-  return jsonb_build_object('ok', true, 'role', role_out, 'owner', owner_out, 'name', nm, 'key', p_key, 'teamId', tm);
+  return jsonb_build_object('ok', true, 'role', role_out, 'owner', owner_out, 'name', nm, 'key', kk, 'teamId', tm);
 end $$;
 
 create or replace function public.whoami() returns jsonb language sql stable security definer set search_path = public as $$
