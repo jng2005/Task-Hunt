@@ -701,12 +701,18 @@ function setMe(m){ me=m; try{ sessionStorage.setItem('th_me',JSON.stringify(m));
 function backup(){ try{ const b=JSON.parse(localStorage.getItem('th_me_backup')||'null'); return b&&Date.now()-b.ts<12*3600e3?b.me:null; }catch(e){ return null; } }
 function ev(text, aud, ex){ if(ex&&ex.id&&S.feed.some(f=>f.id===ex.id)) return; S.feed.unshift(Object.assign({ts:Date.now(),id:'e'+Date.now().toString(36)+uid(),text,aud:aud||['all'],by:me&&me.key},ex||{})); S.feed.length=Math.min(S.feed.length,60); }
 
-function multFor(teamId){
-  const n=Date.now(); let m=1;
-  const g=S.mult.global; if(g && g.until>n) m*=g.x;
-  const t=S.mult.teams[teamId]; if(t && t.until>n) m*=t.x;
-  return m;
+/* A boost can be limited to a number of boosted submissions (uses). Boosts made before this change have no limit. */
+function boostUsed(teamId,id){ return S.subs.filter(s=>s.teamId===teamId&&s.status!=='rejected'&&s.bids&&s.bids.includes(id)).length+(typeof outbox!=='undefined'?outbox.filter(o=>o.sub.teamId===teamId&&o.sub.bids&&o.sub.bids.includes(id)).length:0); }
+function boostsFor(teamId){
+  const n=Date.now(), out=[], add=(b,src)=>{ if(!b||!(b.until>n)) return; const left=b.uses!=null&&b.id?b.uses-boostUsed(teamId,b.id):null; if(left==null||left>0) out.push({b,src,left}); };
+  add(S.mult.global,'everyone'); add(S.mult.teams[teamId],'your team'); return out;
 }
+function multFor(teamId){ return boostsFor(teamId).reduce((m,o)=>m*o.b.x,1); }
+function boostIds(teamId){ return boostsFor(teamId).filter(o=>o.b.id&&o.b.uses!=null).map(o=>o.b.id); }
+function boostLeft(teamId){ const l=boostsFor(teamId).map(o=>o.left).filter(v=>v!=null); return l.length?Math.min(...l):null; }
+const subsTxt=n=>n==null?'every submission':n===1?'your next submission':`your next ${n} submissions`;
+const earnTxt=(x,min,uses)=>`earning ${x}× on ${subsTxt(uses)} for the next ${min} min`;
+const USES_OPT=(cur,id)=>`<select id="${id}">${[1,2,3,4,5].map(k=>`<option value="${k}" ${(cur||3)===k?'selected':''}>${k} submission${k>1?'s':''}</option>`).join('')}</select>`;
 function subFor(teamId,taskId){
   const list=S.subs.filter(s=>s.teamId===teamId && s.taskId===taskId);
   return list.find(s=>s.status!=='rejected') || list[list.length-1] || null;
@@ -1140,28 +1146,28 @@ function joinView(){
    <div class="row" style="flex-wrap:wrap"><button data-act="quick" data-v="player">Player (Team 1)</button><button data-act="quick" data-v="owner">Owner (Josh)</button><button data-act="quick" data-v="leader">Leader (Maya)</button><button data-act="quick" data-v="judge">Judge</button></div></div>`:''}`;
 }
 
-function rewardTxt(r){ return r.type==='mult' ? `${r.x}× for ${r.min} min` : `${r.pts>0?'+':r.pts<0?'−':''}${Math.abs(r.pts)} pts`; }
+function rewardTxt(r){ return r.type==='mult' ? `${r.x}× for ${r.min} min${r.uses?', next '+(r.uses===1?'submission':r.uses+' submissions'):''}` : `${r.pts>0?'+':r.pts<0?'−':''}${Math.abs(r.pts)} pts`; }
 function pingReward(p,rank,teamId,now){
   const pl=p.places[rank]; if(!pl) return null;
   const e=Math.max(0,(now-p.ts)/60000), f=Math.max(.1,1-(p.decay||0)/100*e);
-  if(p.type==='mult') return {type:'mult',x:pl.x,min:Math.max(2,Math.round(pl.min*f))};
+  if(p.type==='mult') return {type:'mult',x:pl.x,min:Math.max(2,Math.round(pl.min*f)),uses:p.uses||null};
   if(pl.pts<=0) return {type:'points',pts:pl.pts}; // penalties are never shrunk or boosted
   return {type:'points',pts:Math.max(1,Math.round(pl.pts*f*multFor(teamId)))};
 }
-function grantMult(teamId,x,min){
+function grantMult(teamId,x,min,uses){
   const n=Date.now(), cur=S.mult.teams[teamId], live=cur&&cur.until>n;
-  S.mult.teams[teamId]={x:Math.max(live?cur.x:1,x),until:Math.max(live?cur.until:0,n+min*60000)};
+  S.mult.teams[teamId]={id:uid(),x:Math.max(live?cur.x:1,x),until:Math.max(live?cur.until:0,n+min*60000),uses:uses||null};
 }
 function claimPing(teamId,p){
   p.checkins=p.checkins||{}; if(p.checkins[teamId]) return {ok:false,msg:'Your team already checked in.'};
   const rank=Object.keys(p.checkins).length, now=Date.now(), r=pingReward(p,rank,teamId,now);
   if(!r) return {ok:false,msg:'All the reward places are taken.'};
   const sp=(spotOf(p)||{name:p.spot});
-  if(r.type==='points') S.bonus.push({teamId,pts:r.pts,reason:`Ping ${ORD[rank]}: ${sp.name}`,ts:now}); else grantMult(teamId,r.x,r.min);
+  if(r.type==='points') S.bonus.push({teamId,pts:r.pts,reason:`Ping ${ORD[rank]}: ${sp.name}`,ts:now}); else grantMult(teamId,r.x,r.min,r.uses);
   p.checkins[teamId]={ts:now,rank,text:rewardTxt(r)};
   const left=p.places.length-rank-1;
   ev(`📍 ${team(teamId).short} claimed ${ORD[rank]} place at ${sp.name} (${rewardTxt(r)}). ${left>0?left+' place'+(left>1?'s':'')+' left':'No places left'}.`,['all'],{by:null,snd:'claim',not:teamId});
-  return {ok:true,msg:`${ORD[rank]} place at ${sp.name}! ${rewardTxt(r)}`};
+  return {ok:true,msg:`${ORD[rank]} place at ${sp.name}! ${r.type==='mult'?'You are '+earnTxt(r.x,r.min,r.uses):rewardTxt(r)}`};
 }
 async function claimPingSrv(teamId,p0){
   if(!online()) return {ok:false,msg:'No signal. Try again when you are back online.'};
@@ -1169,28 +1175,23 @@ async function claimPingSrv(teamId,p0){
   if(!r.ok) return {ok:false,msg:r.msg};
   const p=S.pings.find(x=>x.id===p0.id)||p0, rank=r.rank, now=r.ts, rw=pingReward(p,rank,teamId,now)||{type:'points',pts:1};
   const sp=(spotOf(p)||{name:p.spot});
-  if(rw.type==='points') S.bonus.push({teamId,pts:rw.pts,reason:`Ping ${ORD[rank]}: ${sp.name}`,ts:now}); else grantMult(teamId,rw.x,rw.min);
+  if(rw.type==='points') S.bonus.push({teamId,pts:rw.pts,reason:`Ping ${ORD[rank]}: ${sp.name}`,ts:now}); else grantMult(teamId,rw.x,rw.min,rw.uses);
   p.checkins=p.checkins||{}; p.checkins[teamId]={ts:now,rank,text:rewardTxt(rw)};
   const left=p.places.length-rank-1;
   ev(`📍 ${team(teamId).short} claimed ${ORD[rank]} place at ${sp.name} (${rewardTxt(rw)}). ${left>0?left+' place'+(left>1?'s':'')+' left':'No places left'}.`,['all'],{by:null,snd:'claim',not:teamId,id:'pc:'+p.id+':'+teamId});
-  return {ok:true,msg:`${ORD[rank]} place at ${sp.name}! ${rewardTxt(rw)}`};
+  return {ok:true,msg:`${ORD[rank]} place at ${sp.name}! ${rw.type==='mult'?'You are '+earnTxt(rw.x,rw.min,rw.uses):rewardTxt(rw)}`};
 }
-function boostInfo(){
-  const n=Date.now(), out=[]; const g=S.mult.global;
-  if(g&&g.until>n) out.push({src:'everyone',x:g.x,until:g.until});
-  const tm=me&&me.teamId&&S.mult.teams[me.teamId]; if(tm&&tm.until>n) out.push({src:'your team',x:tm.x,until:tm.until});
-  return out;
-}
+function boostInfo(){ return boostsFor(me&&me.teamId).map(o=>({src:o.src,x:o.b.x,until:o.b.until,left:o.left})); }
 function boostBar(){
   if(!S.gameOn) return ''; const b=boostInfo(); if(!b.length) return '';
   const until=Math.max(...b.map(x=>x.until));
-  return `<button class="boostbar" data-act="boostinfo"><b>${ic('bolt')} ${multFor(me.teamId)}× boost</b><span>ends in <b data-until="${until}">${mmss(until-Date.now())}</b></span><span class="mut small">tap for info</span></button>`;
+  return `<button class="boostbar" data-act="boostinfo"><b>${ic('bolt')} ${multFor(me.teamId)}× ${(()=>{ const l=boostLeft(me.teamId); return l==null?'boost':l===1?'on your next submission':'on your next '+l+' submissions'; })()}</b><span>ends in <b data-until="${until}">${mmss(until-Date.now())}</b></span><span class="mut small">tap for info</span></button>`;
 }
 function openBoostInfo(){
   const b=boostInfo(), n=Date.now(); if(!b.length) return;
   openModal(`<h3 style="margin:0 0 4px">${ic('bolt')} Boost active</h3><div class="big" style="color:var(--ok)">${multFor(me.teamId)}×</div>
-   ${b.map(x=>`<div class="card" style="margin:8px 0"><div class="row sp"><b>${x.x}× for ${x.src}</b><b data-until="${x.until}">${mmss(x.until-n)}</b></div><div class="small mut">Ends at ${hhmm(x.until)}</div></div>`).join('')}
-   <div class="small" style="margin-top:8px;line-height:1.6">• Points from tasks and challenge wins are multiplied by the boost that is live when you <b>send</b> your proof.<br>• Losing points on a challenge is never multiplied.<br>• Ping and hunt point rewards are multiplied too.<br>• If two boosts overlap, they multiply together.</div>
+   ${b.map(x=>`<div class="card" style="margin:8px 0"><div class="row sp"><b>${x.x}× for ${x.src}</b><b data-until="${x.until}">${mmss(x.until-n)}</b></div><div class="small mut">${x.left!=null?`Covers ${subsTxt(x.left)}. `:''}Ends at ${hhmm(x.until)}${x.left!=null?' or after '+(x.left===1?'that submission':'those '+x.left+' submissions')+', whichever comes first':''}.</div></div>`).join('')}
+   <div class="small" style="margin-top:8px;line-height:1.6">• Points from tasks and challenge wins are multiplied by the boost that is live when you <b>send</b> your proof.<br>• Losing points on a challenge is never multiplied.<br>• Ping and hunt point rewards are multiplied too.<br>• A boost can cover only a few submissions. Photos and videos you take earlier but send later only get the boost if it is still live and has submissions left when you send them.<br>• Rejected proof gives the boosted submission back.<br>• If two boosts overlap, they multiply together.</div>
    <button class="ghost" style="width:100%;margin-top:12px" data-act="mclose">Close</button>`);
 }
 function updateBoost(){ const e=$('#edge'); if(!e) return; e.classList.toggle('on',!!(me&&me.role==='player'&&S.gameOn&&boostInfo().length)); }
@@ -1417,13 +1418,14 @@ function leaderMap(){
 }
 const REQ_DEF={1:{pl:[4,2,0,-2],miss:-4},2:{pl:[8,4,-1,-4],miss:-8},3:{pl:[12,6,-2,-6],miss:-12}};
 function reqTier(k){ const c=S.reqTiers&&S.reqTiers[k], d=REQ_DEF[k]; return c&&Array.isArray(c.pl)&&c.pl.length===4?{pl:c.pl.map(Number),miss:-Math.abs(+c.miss||0)}:{pl:d.pl.slice(),miss:d.miss}; }
-let pingDraft={pt:null,spot:'hubbard',min:5,target:'all',msg:'',type:'points',n:3,zone:15,decay:0,req:false,tier:2,miss:-8,
+let pingDraft={pt:null,spot:'hubbard',min:5,target:'all',msg:'',type:'points',n:3,zone:15,decay:0,muses:3,req:false,tier:2,miss:-8,
   places:[{pts:10,x:3,min:10},{pts:6,x:2.5,min:8},{pts:4,x:2,min:6},{pts:2,x:2,min:4}]};
 function pgSync(){
   const g=id=>document.getElementById(id); if(!g('pg-spot')) return; const d=pingDraft;
   if(d.pt&&g('pg-pinname')) d.pt.name=g('pg-pinname').value.trim().slice(0,30)||'Surprise pin';
   d.spot=g('pg-spot').value; if(d.spot==='__pin'&&!d.pt) d.spot='hubbard'; d.min=+g('pg-min').value; d.target=g('pg-target').value; d.msg=g('pg-msg').value.trim();
   d.n=+g('pg-n').value; d.zone=+g('pg-zone').value; d.decay=+g('pg-decay').value;
+  if(g('pg-u')) d.muses=+g('pg-u').value||3;
   if(g('pg-miss')){ const v=parseInt(String(g('pg-miss').value).replace('−','-'),10); if(!isNaN(v)) d.miss=-Math.abs(v); }
   for(let i=0;i<4;i++){ const p=g('pg-p'+i), x=g('pg-x'+i), m=g('pg-m'+i);
     if(p){ const v=parseInt(String(p.value).replace('−','-'),10); d.places[i].pts=isNaN(v)?d.places[i].pts:(d.req?v:Math.max(1,v)); } if(x) d.places[i].x=parseFloat(x.value); if(m) d.places[i].min=+m.value; }
@@ -1450,6 +1452,7 @@ function pingsView(){
    <label>Reward type</label><div class="seg" ${d.req?'style="display:none"':''}><button class="${d.type==='points'?'on':''}" data-act="pgtype" data-v="points">Bonus points</button><button class="${d.type==='mult'?'on':''}" data-act="pgtype" data-v="mult">Multiplier</button></div>
    <label>How many places get a reward</label><select id="pg-n">${(d.req?[S.teams.length]:[1,2,3,4]).map(k=>`<option value="${k}" ${d.n===k?'selected':''}>${k}</option>`).join('')}</select>
    ${rows}
+   ${d.type==='mult'&&!d.req?`<label>Boosted submissions each team gets</label>${USES_OPT(d.muses,'pg-u')}<div class="small mut">The boost ends when its timer runs out or the team has sent this many boosted photos or videos, whichever comes first.</div>`:''}
    <div ${d.req?'style="display:none"':''}><label>Decay: rewards shrink <b id="pg-dl">${d.decay}</b>% every minute</label><input id="pg-decay" type="range" min="0" max="50" step="5" value="${d.decay}" style="padding:0">
    <div class="small mut">0% keeps rewards flat. Counted from when the ping goes out, never below 10% of the original. For multipliers, decay shortens how long the boost lasts (2 min minimum).</div></div>
    <div class="small mut" style="margin-top:6px">Each team can claim once. Every other team gets an alert when someone claims. Active multipliers also apply to point rewards.</div>
@@ -1565,9 +1568,11 @@ function boostsView(){
    <label class="sw"><input type="checkbox" id="mapvis" ${S.mapVisible?'checked':''}><span></span></label></div>
    <hr><div class="row sp"><div><b>Freeze scoreboard</b><div class="small mut">Players see frozen scores until you unfreeze (final reveal).</div></div>
    <label class="sw"><input type="checkbox" id="freeze" ${S.freeze?'checked':''}><span></span></label></div></div>`;
-  h+=`<div class="card"><h3>Multiplier</h3>${g&&g.until>n?`<div class="banner mult row sp"><b>${g.x}× live for everyone</b><b data-until="${g.until}">${mmss(g.until-n)}</b></div>`:''}
+  h+=`<div class="card"><h3>Multiplier</h3>${g&&g.until>n?`<div class="banner mult row sp"><b>${g.x}× live for everyone${g.uses?' · '+g.uses+' submission'+(g.uses>1?'s':'')+' each':''}</b><b data-until="${g.until}">${mmss(g.until-n)}</b></div>`:''}
    <div class="row"><div class="grow"><label>Who</label><select id="mu-who"><option value="all">Everyone</option>${S.teams.map(t=>`<option value="${t.id}">${esc(t.short)}</option>`).join('')}</select></div>
    <div style="width:90px"><label>Times</label><select id="mu-x"><option>2</option><option>2.5</option><option>3</option></select></div></div>
+   <label>Boosted submissions per team (max)</label>${USES_OPT(+(window.__muses||3),'mu-u')}
+   <div class="small mut">Each team gets this many boosted photo or video submissions while the timer runs. Photos taken earlier but sent after it ends, or after the limit, are not boosted.</div>
    <label>How long: <b id="mu-ml">10</b> min</label><input id="mu-m" type="range" min="2" max="15" step="1" value="10" style="padding:0">
    <div class="row" style="margin-top:10px"><button class="pri grow" data-act="startmult" ${S.gameOn?'':'disabled'}>Start</button><button class="bad" data-act="endmult">End all</button></div>
    <div class="small mut" style="margin-top:6px">Applies to proof submitted while it's live. Penalties are never multiplied.</div></div>`;
@@ -1731,7 +1736,7 @@ function renderSubmit(){
   const cur=$('#sn'); if(cur) draft.note=cur.value;
   const hasCam=!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia);
   const acc=t.kind==='video'?'video/*':'image/*';
-  openModal(`<h3 style="margin:0 0 4px">${esc(t.text)}</h3><div class="mut small" style="margin-bottom:8px">Proof: ${esc(t.label)}${multFor(me.teamId)>1?` · ${ic('bolt')} ${multFor(me.teamId)}× locked in`:''}</div>
+  openModal(`<h3 style="margin:0 0 4px">${esc(t.text)}</h3><div class="mut small" style="margin-bottom:8px">Proof: ${esc(t.label)}${multFor(me.teamId)>1?` · ${ic('bolt')} ${multFor(me.teamId)}× ${(()=>{ const l=boostLeft(me.teamId); return t.type==='challenge'?'on winnings':l==null?'locked in':l===1?'on this submission, your last boosted one':'on this submission, '+(l-1)+' more boosted after it'; })()}`:''}</div>
    ${inperson?`<div class="banner info small">This one is checked in person. Find the judge named on the card, then send the request so they can approve it.</div>`:`
    <div class="thumbs">${draft.items.map((it,i)=>`<div style="position:relative">${it.kind==='video'?`<video src="${itemSrc(it)}" muted playsinline></video>`:`<img src="${itemSrc(it)}" alt="">`}<button class="sm bad" style="position:absolute;top:2px;right:2px;padding:0 7px;background:#0b1624cc" data-act="rmitem" data-i="${i}">×</button></div>`).join('')}</div>
    <div class="small ${n>=need?'':'mut'}" style="margin-bottom:6px">${n} of ${need} added</div>
@@ -1801,6 +1806,7 @@ async function sendProof(){
   if(t.flash&&Date.now()>t.flash.deadline){ $('#se').textContent='Time is up on this flash task.'; return; }
   if(t.kind!=='inperson' && draft.items.length<t.need){ $('#se').textContent=`Add ${t.need} ${t.need>1?'files':'file'} first (you have ${draft.items.length}).`; return; }
   const sub={id:uid(),taskId:t.id,teamId:me.teamId,player:me.name,ts:Date.now(),mult:multFor(me.teamId),note:draft.note,status:'pending'};
+  if(t.type!=='challenge'){ const ids=boostIds(me.teamId); if(ids.length) sub.bids=ids; }
   const items=draft.items.slice(0,Math.max(t.need,1)).map(plain);
   if(!online()){ outbox.push({oid:uid(),sub,items}); await idbSet('outbox',outbox); clearDraft(); closeModal(); render(); toast('Saved on your phone. It sends when you have signal.'); return; }
   let media;
@@ -1809,7 +1815,8 @@ async function sendProof(){
     try{ media=await uploadItems(sub.teamId,sub.id,items); }
     catch(e){ outbox.push({oid:uid(),sub,items}); await idbSet('outbox',outbox); clearDraft(); closeModal(); render(); toast('Could not send yet. It is saved on your phone and will retry.'); return; }
   }
-  S=load()||S; commitSub(sub,items,media); clearDraft(); closeModal(); save(); toast('Sent to the judges.');
+  S=load()||S; commitSub(sub,items,media); clearDraft(); closeModal(); save();
+  if(sub.bids&&sub.mult>1){ const l=boostLeft(me.teamId), live=multFor(me.teamId)>1; toast(!live||l===0?`Sent. ${sub.mult}× applied. That was your last boosted submission.`:l==null?`Sent. ${sub.mult}× applied.`:`Sent. ${sub.mult}× applied. ${l} boosted submission${l>1?'s':''} left.`); } else toast('Sent to the judges.');
 }
 async function flushOutbox(){
   if(flushing||!outbox.length||!online()) return; flushing=true;
@@ -1929,10 +1936,10 @@ document.addEventListener('click',e=>{
     const places=d.places.slice(0,d.n).map(x=>d.type==='points'?{pts:x.pts}:{x:x.x,min:x.min});
     const usePin=d.spot==='__pin'&&d.pt, pid=uid();
     const nt=d.target==='all'?S.teams.length:1; if(d.req&&d.n!==nt){ places.length=0; d.places.slice(0,nt).forEach(x=>places.push({pts:x.pts})); }
-    S.pings.push(Object.assign({id:pid,spot:usePin?'pin_'+pid:d.spot,ts:n0,deadline:n0+d.min*60000,type:d.type,places,decay:d.decay,zone:d.zone,msg:d.msg,target:d.target,checkins:{}},d.req?{req:1,miss:d.miss,tier:d.tier}:{},usePin?{pt:{name:d.pt.name,x:d.pt.x,y:d.pt.y}}:{}));
+    S.pings.push(Object.assign({id:pid,spot:usePin?'pin_'+pid:d.spot,ts:n0,deadline:n0+d.min*60000,type:d.type,places,decay:d.decay,zone:d.zone,msg:d.msg,target:d.target,checkins:{}},d.req?{req:1,miss:d.miss,tier:d.tier}:{},d.type==='mult'&&!d.req?{uses:d.muses}:{},usePin?{pt:{name:d.pt.name,x:d.pt.x,y:d.pt.y}}:{}));
     const sp=usePin?d.pt:SPOTS.find(s=>s.id===d.spot), first=places[0];
     if(usePin){ d.pt=null; d.spot='hubbard'; }
-    ev(d.req?`📍 REQUIRED ping! Every team must get within ${d.zone} yards of ${sp.name} in ${d.min} min. ${ORD[0]} place: ${rewardTxt({type:'points',pts:first.pts})}. Miss it: ${rewardTxt({type:'points',pts:d.miss})}. Walk, do not run.`:`📍 Ping! Get within ${d.zone} yards of ${sp.name} in ${d.min} min. ${ORD[0]} place: ${rewardTxt(d.type==='points'?{type:'points',pts:first.pts}:{type:'mult',x:first.x,min:first.min})}`,d.target==='all'?['player','leader']:['team:'+d.target,'leader'],{snd:'alert'});
+    ev(d.req?`📍 REQUIRED ping! Every team must get within ${d.zone} yards of ${sp.name} in ${d.min} min. ${ORD[0]} place: ${rewardTxt({type:'points',pts:first.pts})}. Miss it: ${rewardTxt({type:'points',pts:d.miss})}. Walk, do not run.`:`📍 Ping! Get within ${d.zone} yards of ${sp.name} in ${d.min} min. ${ORD[0]} place: ${rewardTxt(d.type==='points'?{type:'points',pts:first.pts}:{type:'mult',x:first.x,min:first.min,uses:d.muses})}`,d.target==='all'?['player','leader']:['team:'+d.target,'leader'],{snd:'alert'});
     save(); toast('Ping sent.');
   }
   else if(a==='boostinfo') openBoostInfo();
@@ -1978,9 +1985,9 @@ document.addEventListener('click',e=>{
   else if(a==='expcsv'){ downloadText('taskhunt-tasks.csv',tasksTable(',')); toast('Downloaded taskhunt-tasks.csv'); }
   else if(a==='expcopy'){ copyText(tasksTable('\t')).then(()=>toast('Copied. Paste into Google Sheets.','ok')).catch(()=>{ imp.text=tasksTable('\t'); render(); toast('Could not copy. The rows are in the box below, copy them from there.'); }); }
   else if(a==='startmult'){
-    const who=$('#mu-who').value, x=parseFloat($('#mu-x').value), m=+$('#mu-m').value, o={x,until:Date.now()+m*60000};
-    if(who==='all') S.mult.global=o; else S.mult.teams[who]=o;
-    ev(`⚡ ${x}× points ${who==='all'?'for everyone':'for '+team(who).short} for ${m} min`,who==='all'?['all']:['team:'+who,'leader'],{snd:'boost'}); save();
+    const who=$('#mu-who').value, x=parseFloat($('#mu-x').value), m=+$('#mu-m').value, u=Math.min(5,Math.max(1,+$('#mu-u').value||3)), o={id:uid(),x,until:Date.now()+m*60000,uses:u};
+    window.__muses=u; if(who==='all') S.mult.global=o; else S.mult.teams[who]=o;
+    ev(`⚡ ${who==='all'?'Everyone is':team(who).short+' is'} earning ${x}× on their next ${u===1?'submission':u+' submissions'} for the next ${m} min`,who==='all'?['all']:['team:'+who,'leader'],{snd:'boost'}); save();
   }
   else if(a==='endmult'){ S.mult={global:null,teams:{}}; ev('Multipliers ended',['all']); save(); }
   else if(a==='addbonus'){ const tid=$('#mb-team').value, p=Math.round(parseFloat(String($('#mb-pts').value).replace(',','.')));
@@ -2009,7 +2016,7 @@ document.addEventListener('click',e=>{
     if(toks.length<S.teams.length) return err(`Add at least ${S.teams.length} codes, one for each team.`);
     const inUse=new Set(); S.hunts.filter(x=>!['done','expired'].includes(x.state)).forEach(x=>(x.codes||[]).forEach(c=>inUse.add(c)));
     const clash=toks.find(c=>inUse.has(c)); if(clash) return err(`${clash} is already used by another hunt.`);
-    S.hunts.push({id:uid(),leaderKey:L.key,leaderName:L.name,byName:me.name,len:hd.len,codes:toks,ci:0,reward:hd.type==='points'?{type:'points',pts:Math.max(1,hd.pts)}:{type:'mult',x:hd.x,min:hd.min},state:'pending',rv:1,reqTs:Date.now(),announced:false,claims:{},tries:{}});
+    S.hunts.push({id:uid(),leaderKey:L.key,leaderName:L.name,byName:me.name,len:hd.len,codes:toks,ci:0,reward:hd.type==='points'?{type:'points',pts:Math.max(1,hd.pts)}:{type:'mult',x:hd.x,min:hd.min,uses:hd.uses},state:'pending',rv:1,reqTs:Date.now(),announced:false,claims:{},tries:{}});
     ev(`${me.name} wants to start a hunt with you. Open the app and tap Okay.`,['key:'+L.key],{snd:'request'});
     hd.codes=''; save(); toast(`Request sent to ${L.name}. The hunt starts when they tap Okay.`);
   }
@@ -2418,7 +2425,7 @@ function revealCard(){
 /* ================= LEADER HUNTS ================= */
 const activeHunts=()=>S.gameOn?S.hunts.filter(h=>h.state==='live'):[];
 const hcode=h=>h.codes?h.codes[Math.min(h.ci||0,h.codes.length-1)]:'';
-const hrew=h=>h.reward.type==='points'?`+${h.reward.pts} pts`:`${h.reward.x}× points for ${h.reward.min} min`;
+const hrew=h=>h.reward.type==='points'?`+${h.reward.pts} pts`:`${h.reward.x}× points for ${h.reward.min} min${h.reward.uses?', next '+(h.reward.uses===1?'submission':h.reward.uses+' submissions'):''}`;
 const rand4=()=>String(Math.floor(1000+Math.random()*9000));
 function genCodes(n){ const set=new Set(); while(set.size<n) set.add(rand4()); return [...set]; }
 const normCode=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
@@ -2487,7 +2494,7 @@ async function claimHuntSrv(teamId,id,code){
   const h=S.hunts.find(x=>x.id===id), n=r.ts||Date.now(); if(!h) return {ok:true,msg:'Found them!'};
   h.claims=h.claims||{}; h.claims[teamId]=n; let msg;
   if(h.reward.type==='points'){ const pts=Math.round(h.reward.pts*multFor(teamId)); S.bonus.push({teamId,pts,reason:'Found '+h.leaderName,ts:n}); msg=`Found ${h.leaderName}! +${pts}`; }
-  else { grantMult(teamId,h.reward.x,h.reward.min); msg=`Found ${h.leaderName}! ${h.reward.x}× points for ${h.reward.min} min`; }
+  else { grantMult(teamId,h.reward.x,h.reward.min,h.reward.uses); msg=`Found ${h.leaderName}! You are ${earnTxt(h.reward.x,h.reward.min,h.reward.uses)}`; }
   ev(`🔍 ${team(teamId).short} found ${h.leaderName} (${hrew(h)})`,['all'],{id:'hf:'+id+':'+teamId});
   save(); return {ok:true,msg};
 }
@@ -2507,7 +2514,7 @@ function claimHuntLocal(teamId,id,code){
   h.tries[teamId]={n:0,lock:0}; h.claims[teamId]=n; h.ci++;
   let msg;
   if(h.reward.type==='points'){ const pts=Math.round(h.reward.pts*multFor(teamId)); S.bonus.push({teamId,pts,reason:'Found '+h.leaderName,ts:n}); msg=`Found ${h.leaderName}! +${pts}`; }
-  else { const cur=S.mult.teams[teamId], live=cur&&cur.until>n; S.mult.teams[teamId]={x:Math.max(live?cur.x:1,h.reward.x),until:Math.max(live?cur.until:0,n+h.reward.min*60000)}; msg=`Found ${h.leaderName}! ${h.reward.x}× points for ${h.reward.min} min`; }
+  else { grantMult(teamId,h.reward.x,h.reward.min,h.reward.uses); msg=`Found ${h.leaderName}! You are ${earnTxt(h.reward.x,h.reward.min,h.reward.uses)}`; }
   ev(`🔍 ${team(teamId).short} found ${h.leaderName} (${hrew(h)})`,['all']);
   if(h.ci>=h.codes.length||Object.keys(h.claims).length>=S.teams.length){ h.state='done'; h.doneAt=n; ev(`Every team has found you. The hunt is over. Thank you!`,['key:'+h.leaderKey]); }
   else ev(`${team(teamId).short} found you. Your next code is ${hcode(h)}.`,['key:'+h.leaderKey],{snd:'ok'});
@@ -2539,13 +2546,13 @@ function ownerSummary(){
   const stat=(n,l,c)=>`<div class="card" style="margin:0;text-align:center;padding:10px"><div class="big" ${c?`style="color:${c}"`:''}>${n}</div><div class="small mut">${l}</div></div>`;
   return `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0">${stat(pendingCount(),'waiting for judges',pendingCount()?'var(--warn)':'')}${stat(top.s+' pts','leading: '+esc(top.t.short))}${stat(sharing,'phones sharing location')}${stat(S.hunts.filter(h=>h.state==='live').length+' of '+S.hunts.length,'hunts live')}</div>`;
 }
-let hd={leader:'',codes:'',type:'points',pts:10,x:2,min:10,len:20};
+let hd={leader:'',codes:'',type:'points',pts:10,x:2,min:10,uses:3,len:20};
 const HUNT_LENS=[[5,'5 minutes'],[10,'10 minutes'],[15,'15 minutes'],[20,'20 minutes'],[30,'30 minutes'],[45,'45 minutes'],[60,'1 hour'],[0,'No time limit']];
 function hdSync(){
   const g=id=>document.getElementById(id); if(!g('hn-leader')) return;
   hd.leader=g('hn-leader').value; hd.codes=g('hn-codes').value;
   if(g('hn-pts')) hd.pts=parseInt(g('hn-pts').value,10)||hd.pts;
-  if(g('hn-x')) hd.x=parseFloat(g('hn-x').value); if(g('hn-min')) hd.min=+g('hn-min').value; if(g('hn-len')) hd.len=+g('hn-len').value;
+  if(g('hn-x')) hd.x=parseFloat(g('hn-x').value); if(g('hn-min')) hd.min=+g('hn-min').value; if(g('hn-u')) hd.uses=+g('hn-u').value||3; if(g('hn-len')) hd.len=+g('hn-len').value;
 }
 const STATE_CHIP={pending:['warn','⏳ Waiting for their Okay'],declined:['neg','Said not now'],live:['ok','Live'],paused:['','Paused'],done:['ok','Finished'],expired:['neg','⏱ Time ran out']};
 function expireHunts(){
@@ -2563,7 +2570,8 @@ function huntsView(){
    <label>Reward</label><div class="seg"><button class="${hd.type==='points'?'on':''}" data-act="hrew" data-v="points">Points</button><button class="${hd.type==='mult'?'on':''}" data-act="hrew" data-v="mult">Multiplier</button></div>
    ${hd.type==='points'?`<label>Points for each team that finds them</label><input id="hn-pts" type="number" min="1" value="${hd.pts}">`
    :`<div class="row"><div class="grow"><label>Times</label><select id="hn-x">${[2,2.5,3].map(x=>`<option ${hd.x===x?'selected':''}>${x}</option>`).join('')}</select></div></div>
-     <label>How long: <b id="hn-ml">${hd.min}</b> min</label><input id="hn-min" type="range" min="2" max="15" step="1" value="${hd.min}" style="padding:0">`}
+     <label>How long: <b id="hn-ml">${hd.min}</b> min</label><input id="hn-min" type="range" min="2" max="15" step="1" value="${hd.min}" style="padding:0">
+     <label>Boosted submissions each team gets</label>${USES_OPT(hd.uses,'hn-u')}`}
    <label>How long the hunt lasts</label><select id="hn-len">${HUNT_LENS.map(l=>`<option value="${l[0]}" ${hd.len===l[0]?'selected':''}>${l[1]}</option>`).join('')}</select>
    <div class="small mut" style="margin-top:4px">The clock starts when ${'the leader taps Okay'}. It ends early if every team finds them. You can add time later.</div>
    <div id="hn-err" class="small" style="color:var(--bad);margin-top:6px"></div>
@@ -2618,12 +2626,12 @@ function toggleBots(){
     const fl=S.tasks.filter(x=>x.flash&&x.flash.deadline>Date.now()&&!x.off&&(x.flash.target==='all'||x.flash.target===bt.id)&&!subFor(bt.id,x.id));
     if(live.length&&r<.4){ claimPing(bt.id,live[0]); }
     else if(fl.length&&r<.6){ const x=fl[0];
-      S.subs.push({id:uid(),taskId:x.id,teamId:bt.id,player:'Bot',ts:Date.now(),mult:multFor(bt.id),media:x.kind==='inperson'?[]:[{kind:'demo',src:demoImg(bt,x.text)}],note:'',status:'pending'});
+      S.subs.push({id:uid(),taskId:x.id,teamId:bt.id,player:'Bot',ts:Date.now(),mult:multFor(bt.id),bids:boostIds(bt.id),media:x.kind==='inperson'?[]:[{kind:'demo',src:demoImg(bt,x.text)}],note:'',status:'pending'});
       ev(`${bt.short} sent proof: ${x.text.slice(0,50)}`,['judge','leader']); }
     else if(r<.8){
       const avail=S.tasks.filter(x=>!x.off && !x.flash && (x.tier||1)<=tierOf(bt.id) && !subFor(bt.id,x.id));
       if(avail.length){ const x=avail[Math.floor(Math.random()*avail.length)];
-        S.subs.push({id:uid(),taskId:x.id,teamId:bt.id,player:'Bot',ts:Date.now(),mult:multFor(bt.id),media:x.kind==='inperson'?[]:[{kind:'demo',src:demoImg(bt,x.text)}],note:'',status:'pending'});
+        S.subs.push({id:uid(),taskId:x.id,teamId:bt.id,player:'Bot',ts:Date.now(),mult:multFor(bt.id),bids:boostIds(bt.id),media:x.kind==='inperson'?[]:[{kind:'demo',src:demoImg(bt,x.text)}],note:'',status:'pending'});
         ev(`${bt.short} sent proof: ${x.text.slice(0,50)}`,['judge','leader']); }
     }
     save();
