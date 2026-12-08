@@ -948,6 +948,8 @@ function gameTick(){
   else if(r<=60000&&!g.w1){ S=load()||S; S.game.w1=true; ev('⏱ One minute left!',['all'],{snd:'flash',by:null,id:'w1:'+g.endsAt}); save(); }
 }
 function pendingCount(){ return S.subs.filter(s=>s.status==='pending').length; }
+function isChSub(s){ return ((task(s.taskId)||{}).type==='challenge'); }
+function pendingOf(kind){ return S.subs.filter(s=>s.status==='pending'&&(kind==='chal')===isChSub(s)).length; }
 function dist(a,b){ return Math.hypot(a.x-b.x,a.y-b.y); }
 
 
@@ -1311,7 +1313,7 @@ function render(){
   const tabs=navFor(me.role); if(!tab||!tabs.find(t=>t[0]===tab)) tab=tabs[0][0];
   let body='';
   if(me.role==='player'){ body = tab==='hunt'?huntView(): tab==='map'?playerMap(): scoresView(); }
-  if(me.role==='judge'){ body = tab==='queue'?queueView(): scoresView(); }
+  if(me.role==='judge'){ body = tab==='queue'?queueView('task'): tab==='chal'?queueView('chal'): scoresView(); }
   if(me.role==='leader'){ body = tab==='map'?leaderMap(): tab==='pings'?pingsView(): tab==='hunts'?huntsView(): tab==='boosts'?boostsView(): tab==='tasks'?tasksView(): scoresView(); }
   const t=me.teamId?team(me.teamId):null;
   const html=`<header class="top"><div><h1>Task Hunt</h1><small>Tahoe 2027 · <b id="gclock">${clockText()}</b></small></div>
@@ -1322,7 +1324,7 @@ function render(){
     ${(!S.gameOn)?`<div class="banner info"><b>${S.game.state==='idle'||S.game.state==='starting'?'Task Hunt has not started yet.':S.game.state==='ended'?'Time is up. Task Hunt is over.':'Task Hunt is paused.'}</b> <span class="mut">${S.game.state==='ended'?'Judges can still finish reviewing proof.':'Submissions and location sharing are off until the game is running.'}</span></div>`:''}
     ${me.role==='player'?helpStatusBar():''}${me.role==='leader'?helpBar():''}
     ${me.role==='player'?boostBar():''}${body}
-    <nav class="bar"><div class="in">${tabs.map(t=>`<button class="${t[0]===tab?'on':''}" data-act="tab" data-v="${t[0]}"><b>${ic(t[1])}</b>${t[2]}${t[0]==='queue'&&pendingCount()?`<span class="badge">${pendingCount()}</span>`:''}</button>`).join('')}</div></nav>
+    <nav class="bar"><div class="in">${tabs.map(t=>`<button class="${t[0]===tab?'on':''}" data-act="tab" data-v="${t[0]}"><b>${ic(t[1])}</b>${t[2]}${(t[0]==='queue'||t[0]==='chal')&&pendingOf(t[0])?`<span class="badge">${pendingOf(t[0])}</span>`:''}</button>`).join('')}</div></nav>
     ${DEMO?`<div class="demo"><button class="pill" data-act="demo">⚙ Demo tools</button></div>`:''}`;
   // Skip the redraw when nothing visible changed (GPS pings re-save constantly). Rebuilding the page restarts videos and makes the screen flash.
   const norm=html.replace(/<b id="gclock">[^<]*<\/b>/,''), sig=(me&&me.key)+'|'+tab;
@@ -1333,7 +1335,7 @@ function render(){
 }
 function navFor(r){
   if(r==='player') return [['hunt','target','Hunt'],['map','map','Map'],['scores','trophy','Scores']];
-  if(r==='judge') return [['queue','check','Queue'],['scores','trophy','Scores']];
+  if(r==='judge') return [['chal','bolt','Challenges'],['queue','check','Tasks'],['scores','trophy','Scores']];
   if(!me.owner) return [['map','map','Map'],['scores','trophy','Scores']];
   return [['map','map','Map'],['pings','pin','Pings'],['hunts','search','Hunts'],['boosts','sliders','Game'],['tasks','list','Tasks'],['scores','trophy','Scores']];
 }
@@ -1597,10 +1599,11 @@ function scoresView(){
 }
 
 /* ---- judge ---- */
-function queueView(){
-  const pend=S.subs.filter(s=>s.status==='pending').sort((a,b)=>a.ts-b.ts);
-  let h=shareCard()+`<div class="row sp"><b>${pend.length} waiting</b><span class="mut small">oldest first</span></div>`;
-  if(!pend.length) h+=`<div class="card mut">Nothing to judge right now.</div>`;
+function queueView(mode){
+  const isChTab=mode==='chal';
+  const pend=S.subs.filter(s=>s.status==='pending'&&isChSub(s)===isChTab).sort((a,b)=>a.ts-b.ts);
+  let h=`<div class="row sp"><b>${pend.length} waiting</b><span class="mut small">${isChTab?'teams are coming to you, oldest first':'proof to review, oldest first'}</span></div>`;
+  if(!pend.length) h+=`<div class="card mut">${isChTab?'No challenges waiting right now.':'No tasks to review right now.'}</div>`;
   const qcard=s=>{ let h='';
     const t=task(s.taskId), tm=team(s.teamId);
     h+=`<div class="card" style="border-left:4px solid ${tm.color}"><div class="row sp"><b>${esc(tm.short)}</b><span class="small mut">${esc(s.player)} · ${ago(s.ts)}</span></div>
@@ -1618,10 +1621,8 @@ function queueView(){
         <div class="row" style="margin-top:8px"><button class="ok grow" data-act="approve" data-id="${s.id}">Approve</button><button class="bad grow" data-act="reject" data-id="${s.id}">Reject</button></div>`;
     }
     return h+`</div>`; };
-  const isCh=s=>((task(s.taskId)||{}).type==='challenge'), chs=pend.filter(isCh), tks=pend.filter(s=>!isCh(s));
-  if(chs.length) h+=`<div class="row sp" style="margin-top:6px"><b>Challenges (${chs.length})</b><span class="mut small">teams are coming to you</span></div>`+chs.map(qcard).join('');
-  if(tks.length) h+=`<div class="row sp" style="margin-top:6px"><b>Tasks (${tks.length})</b><span class="mut small">proof to review</span></div>`+tks.map(qcard).join('');
-  const done=S.subs.filter(s=>s.status!=='pending').sort((a,b)=>(b.jts||0)-(a.jts||0)).slice(0,5);
+  h+=pend.map(qcard).join('');
+  const done=S.subs.filter(s=>s.status!=='pending'&&isChSub(s)===isChTab).sort((a,b)=>(b.jts||0)-(a.jts||0)).slice(0,5);
   if(done.length){
     h+=`<div class="card"><h3>Recent decisions</h3>`+done.map(s=>{ const t=task(s.taskId); return `<div class="row sp small" style="padding:5px 0;border-top:1px solid var(--line)"><span class="grow">${esc(team(s.teamId).short)}: ${esc(t?t.text.slice(0,38):'')} <b>${s.status==='approved'?signed(s.pts):'rejected'}</b></span><button class="sm ghost" data-act="undo" data-id="${s.id}">Undo</button></div>`; }).join('')+`</div>`;
   }
