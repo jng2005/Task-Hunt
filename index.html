@@ -945,9 +945,14 @@ function wakeTick(){
 document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible'){ wakeOn=false; wakeTry=0; wakeTick(); } });
 
 /* ================= TOASTS ================= */
+const _toastSeen={};
 function toast(msg,sn){
-  const el=document.createElement('div'); el.className='toast'; el.textContent=noEmoji(msg);
-  $('#toasts').appendChild(el); if(typeof sn==='string') snd(sn);
+  const text=noEmoji(msg), now=Date.now();
+  /* The same words never show twice within 6 seconds, and no more than 3 are on screen at once (the oldest goes first) */
+  if(_toastSeen[text]&&now-_toastSeen[text]<6000) return; _toastSeen[text]=now;
+  const box=$('#toasts'); while(box.children.length>=3) box.firstChild.remove();
+  const el=document.createElement('div'); el.className='toast'; el.textContent=text;
+  box.appendChild(el); if(typeof sn==='string') snd(sn);
   setTimeout(()=>el.remove(),5200);
 }
 const toasted=new Set();
