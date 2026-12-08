@@ -725,6 +725,7 @@ function subFor(teamId,taskId){
 }
 const attemptsOf=t=>Math.max(1,(t&&t.attempts)|0||1);
 function attemptsUsed(teamId,taskId){ return S.subs.filter(s=>s.teamId===teamId&&s.taskId===taskId&&(s.status!=='rejected'||s.failed)).length; }
+const chActive=teamId=>S.subs.some(x=>x.teamId===teamId&&x.status==='pending'&&(task(x.taskId)||{}).type==='challenge')||(typeof outbox!=='undefined'&&outbox.some(o=>o.sub.teamId===teamId&&(task(o.sub.taskId)||{}).type==='challenge'));
 const chStopped=(teamId,taskId)=>S.bonus.some(b=>b.id==='chstop:'+taskId+':'+teamId);
 const chName=t=>t&&t.name?t.name:(t?t.text:'');
 function scoreOf(teamId){
@@ -1291,7 +1292,7 @@ function flashCards(){
   const n=Date.now();
   return S.tasks.filter(x=>x.flash&&!x.off&&x.flash.deadline>n&&(x.flash.target==='all'||x.flash.target===me.teamId)).map(x=>{
     const sub=subFor(me.teamId,x.id); let st;
-    if(!sub) st=`<button class="pri sm" data-act="submit" data-id="${x.id}" ${S.gameOn?'':'disabled'}>${x.kind==='inperson'?'Request judge':'Submit proof'}</button>`;
+    if(!sub) st=`<button class="pri sm" data-act="submit" data-id="${x.id}" ${S.gameOn&&!(x.type==='challenge'&&chActive(me.teamId))?'':'disabled'}>${x.type==='challenge'?(chActive(me.teamId)?'Another challenge is in line':'Request challenge'):x.kind==='inperson'?'Request judge':'Submit proof'}</button>`;
     else if(sub.status==='pending') st=`<span class="chip warn">⏳ Sent. Waiting for a judge</span>`;
     else if(sub.status==='approved') st=`<span class="chip ok">✓ ${signed(sub.pts)}</span>`;
     else st=`<span class="chip neg">Rejected</span><button class="sm" data-act="submit" data-id="${x.id}">Try again</button>`;
@@ -1333,8 +1334,9 @@ function huntView(){
     if(hideComp&&sub&&sub.status==='approved') return; shown++; let st=''; const q=outbox.find(o=>o.sub.taskId===x.id&&o.sub.teamId===me.teamId);
     if(!sub&&q) st=`<span class="chip warn">${ic('wifioff')} Saved on your phone, sends when you have signal</span>`;
     else if(!sub) st=`<button class="pri sm" data-act="submit" data-id="${x.id}" ${S.gameOn?'':'disabled'}>${x.kind==='inperson'?'Request judge':'Submit proof'}</button>`;
-    else if(sub.status==='pending') st=`<span class="chip warn">⏳ Waiting for a judge</span>`;
+    else if(sub.status==='pending') st=x.type==='challenge'?`<span class="chip warn">⏳ In the judges' line: find ${esc(x.label.replace(/^See /,''))}</span><button class="sm ghost" data-act="chcancel" data-id="${sub.id}">Cancel request</button>`:`<span class="chip warn">⏳ Waiting for a judge</span>`;
     else if(sub.status==='approved') st=`<span class="chip ${sub.pts<0?'neg':'ok'}">${sub.pts<0?'✗':'✓'} ${signed(sub.pts)}${sub.label?' · '+esc(sub.label):''}</span>`;
+    else if(sub.withdrawn){ st=`<span class="chip">Request cancelled</span><button class="sm" data-act="submit" data-id="${x.id}" ${S.gameOn&&!chActive(me.teamId)?'':'disabled'}>Request again</button>`; }
     else if(sub.failed){ const left=attemptsOf(x)-attemptsUsed(me.teamId,x.id); st=`<span class="chip neg">✗ ${signed(sub.pts)} · Failed</span>`+(chStopped(me.teamId,x.id)?`<span class="chip">Stopped, no more tries</span>`:`<button class="sm" data-act="submit" data-id="${x.id}" ${S.gameOn?'':'disabled'}>Try again (attempt ${attemptsUsed(me.teamId,x.id)+1} of ${attemptsOf(x)})</button><button class="sm ghost" data-act="chstop" data-id="${x.id}">No more tries</button>`); }
     else st=`<span class="chip neg">Rejected${sub.note?': '+esc(sub.note):''}</span><button class="sm" data-act="submit" data-id="${x.id}">Try again</button>`;
     const tr=x.tier||1, first=!seenFirst[tr]; seenFirst[tr]=1; const glow=newTierGlow&&newTierGlow.team===me.teamId&&Date.now()<newTierGlow.until&&tr>=newTierGlow.from&&tr<=newTierGlow.to;
@@ -1412,13 +1414,13 @@ function queueView(){
   const pend=S.subs.filter(s=>s.status==='pending').sort((a,b)=>a.ts-b.ts);
   let h=shareCard()+`<div class="row sp"><b>${pend.length} waiting</b><span class="mut small">oldest first</span></div>`;
   if(!pend.length) h+=`<div class="card mut">Nothing to judge right now.</div>`;
-  pend.forEach(s=>{
+  const qcard=s=>{ let h='';
     const t=task(s.taskId), tm=team(s.teamId);
     h+=`<div class="card" style="border-left:4px solid ${tm.color}"><div class="row sp"><b>${esc(tm.short)}</b><span class="small mut">${esc(s.player)} · ${ago(s.ts)}</span></div>
       <div style="margin:4px 0">${t&&t.name?`<b>${esc(t.name)}</b>${t.type==='challenge'?` <span class="small mut">attempt ${attemptsUsed(s.teamId,t.id)} of ${attemptsOf(t)}</span>`:''}<div class="small">${esc(t.text)}</div>`:esc(t?t.text:'?')}</div>
       <div>${t?ptsChips(t):''}${s.mult>1?`<span class="chip ok">${ic('bolt')} ${s.mult}× when submitted</span>`:''}${t&&t.flag==='contest'?`<span class="chip warn">Contest: approve one winner, reject the rest</span>`:''}${t&&t.flag==='safety'?`<span class="chip warn">Safety: keep it short and supervised</span>`:''}</div>`;
     if(s.media&&s.media.length) h+=`<div class="thumbs big">${s.media.map((m,i)=>`<div class="mt">${m.kind==='video'?`<video src="${mediaSrc(m)}" controls playsinline preload="metadata"></video>`:`<img src="${mediaSrc(m)}" alt="proof" data-act="mview" data-sid="${s.id}" data-i="${i}">`}<button class="fsb" data-act="mview" data-sid="${s.id}" data-i="${i}" aria-label="Open full screen">${ic('expand')}</button></div>`).join('')}</div>`;
-    else h+=`<div class="small mut" style="margin:6px 0">${t&&t.type==='challenge'?'Challenge started: the team is with you or on their way.':t&&t.kind==='inperson'?'In-person check: the team will find you.':'(no media attached)'}</div>`;
+    else h+=`<div class="small mut" style="margin:6px 0">${t&&t.type==='challenge'?'Challenge requested: the team is on their way to you. Run it when they arrive, then pick the result.':t&&t.kind==='inperson'?'In-person check: the team will find you.':'(no media attached)'}</div>`;
     if(s.note) h+=`<div class="small" style="margin:4px 0">${ic('msg')} ${esc(s.note)}</div>`;
     if(t&&t.type==='challenge'){
       h+=`<div class="row" style="flex-wrap:wrap;margin-top:6px">${t.outcomes.map((o,i)=>{ const p=o.pts>0?Math.round(o.pts*s.mult):o.pts; return `<button class="sm ${o.pts>0?'ok':'bad'}" data-act="outask" data-id="${s.id}" data-i="${i}">${esc(o.label)} ${signed(p)}</button>`; }).join('')}</div>`;
@@ -1428,8 +1430,10 @@ function queueView(){
         <div class="grow"><label style="margin:0">Note / reject reason</label><input id="rn-${s.id}" placeholder="Optional"></div></div>
         <div class="row" style="margin-top:8px"><button class="ok grow" data-act="approve" data-id="${s.id}">Approve</button><button class="bad grow" data-act="reject" data-id="${s.id}">Reject</button></div>`;
     }
-    h+=`</div>`;
-  });
+    return h+`</div>`; };
+  const isCh=s=>((task(s.taskId)||{}).type==='challenge'), chs=pend.filter(isCh), tks=pend.filter(s=>!isCh(s));
+  if(chs.length) h+=`<div class="row sp" style="margin-top:6px"><b>Challenges (${chs.length})</b><span class="mut small">teams are coming to you</span></div>`+chs.map(qcard).join('');
+  if(tks.length) h+=`<div class="row sp" style="margin-top:6px"><b>Tasks (${tks.length})</b><span class="mut small">proof to review</span></div>`+tks.map(qcard).join('');
   const done=S.subs.filter(s=>s.status!=='pending').sort((a,b)=>(b.jts||0)-(a.jts||0)).slice(0,5);
   if(done.length){
     h+=`<div class="card"><h3>Recent decisions</h3>`+done.map(s=>{ const t=task(s.taskId); return `<div class="row sp small" style="padding:5px 0;border-top:1px solid var(--line)"><span class="grow">${esc(team(s.teamId).short)}: ${esc(t?t.text.slice(0,38):'')} <b>${s.status==='approved'?signed(s.pts):'rejected'}</b></span><button class="sm ghost" data-act="undo" data-id="${s.id}">Undo</button></div>`; }).join('')+`</div>`;
@@ -1735,18 +1739,19 @@ function openSubmit(id){
 function chStart1(id){
   const t=task(id); if(!t) return; if(!S.gameOn) return toast('The game is not running.');
   if(attemptsUsed(me.teamId,id)>=attemptsOf(t)||chStopped(me.teamId,id)) return toast('No attempts left on this one.');
+  if(chActive(me.teamId)) return toast('Your team already has a challenge in the judges\' line. Finish or cancel it first.');
   const worst=Math.min(...t.outcomes.map(o=>o.pts)), best=Math.max(...t.outcomes.map(o=>o.pts));
-  openModal(`<h3 style="margin:0 0 6px">Start this challenge?</h3><div style="margin-bottom:8px"><b>${esc(chName(t))}</b>${t.name?`<div class="small">${esc(t.text)}</div>`:''}</div>
-   <div class="small mut" style="margin-bottom:10px">Attempt ${attemptsUsed(me.teamId,id)+1} of ${attemptsOf(t)}. Win up to ${signed(best)}${worst<0?`, fail and lose ${Math.abs(worst)}`:''}. A judge has to be with you to see it.</div>
-   <div class="row"><button class="ghost grow" data-act="mclose">Not yet</button><button class="pri grow" data-act="chgo2" data-id="${id}">Yes, we want to try</button></div>`);
+  openModal(`<h3 style="margin:0 0 6px">Request this challenge?</h3><div style="margin-bottom:8px"><b>${esc(chName(t))}</b>${t.name?`<div class="small">${esc(t.text)}</div>`:''}</div>
+   <div class="small mut" style="margin-bottom:10px">Attempt ${attemptsUsed(me.teamId,id)+1} of ${attemptsOf(t)}. Win up to ${signed(best)}${worst<0?`, fail and lose ${Math.abs(worst)}`:''}. You join the judges' line now, then find the judge named on the card and do it there. One challenge in line at a time.</div>
+   <div class="row"><button class="ghost grow" data-act="mclose">Not yet</button><button class="pri grow" data-act="chgo2" data-id="${id}">Yes, request it</button></div>`);
 }
 function chStart2(id){
   const t=task(id); if(!t) return;
   openModal(`<h3 style="margin:0 0 6px">Final check</h3><div style="margin-bottom:8px"><b>${esc(chName(t))}</b></div>
-   <div class="banner warn small" style="margin-bottom:10px">Your whole team is here, a judge is next to you, and you are ready to go. The judges are told the moment you press Start.</div>
-   <div class="row"><button class="ghost grow" data-act="mclose">Back out</button><button class="pri grow" data-act="chgo3" data-id="${id}">Start challenge now</button></div>`);
+   <div class="banner warn small" style="margin-bottom:10px">The judges see your request right away. Head to them when you are ready: they run the challenge when you arrive, and the result counts then. You can cancel while you are waiting.</div>
+   <div class="row"><button class="ghost grow" data-act="mclose">Back out</button><button class="pri grow" data-act="chgo3" data-id="${id}">Add us to the line</button></div>`);
 }
-function chStart3(id){ const b=$('[data-act="chgo3"]'); if(b){ b.disabled=true; b.textContent='Starting…'; } draft={taskId:id,note:'Challenge started by '+me.name,items:[]}; sendProof(); }
+function chStart3(id){ const b=$('[data-act="chgo3"]'); if(b){ b.disabled=true; b.textContent='Sending…'; } draft={taskId:id,note:'Requested by '+me.name,items:[]}; sendProof(); }
 let chNote='';
 function chAsk(id,i){
   const s=S.subs.find(x=>x.id===id); if(!s||s.status!=='pending') return toast('Someone already decided this one.');
@@ -1943,6 +1948,7 @@ document.addEventListener('click',e=>{
   else if(a==='annosty'){ annoSync(); annoDraft.style=v; openAnno(); }
   else if(a==='annosend') sendAnno();
   else if(a==='annoack') ackAnno();
+  else if(a==='chcancel'){ S=load()||S; const q=S.subs.find(x=>x.id===id); if(q&&q.status==='pending'&&q.teamId===me.teamId){ q.status='rejected'; q.withdrawn=true; q.note='Cancelled by the team'; q.jts=Date.now(); save(); render(); toast('Request cancelled.'); } else toast('A judge already took that one.'); }
   else if(a==='chstop'){ const t=task(id); if(t&&!chStopped(me.teamId,id)) openModal(`<h3 style="margin:0 0 6px">Skip your other tries?</h3><div class="small" style="margin-bottom:10px">${esc(chName(t))}: your failed result stays and your team cannot start it again.</div><div class="row"><button class="ghost grow" data-act="mclose">Keep trying</button><button class="pri grow" data-act="chstop2" data-id="${id}">Yes, stop here</button></div>`); }
   else if(a==='chstop2'){ const t=task(id); closeModal(); if(t&&!chStopped(me.teamId,id)){ S.bonus.push({id:'chstop:'+id+':'+me.teamId,teamId:me.teamId,pts:0,reason:'Opted out of retry: '+chName(t),ts:Date.now()}); save(); render(); toast('Okay, no more tries on that one.'); } }
     else if(a==='submit'){ const t=task(id); if(t&&t.type==='challenge'&&t.kind==='inperson') chStart1(id); else openSubmit(id); }
