@@ -950,7 +950,7 @@ function mapSVG(o){
   let s=`<svg class="map" viewBox="${vb.map(v=>+v.toFixed(2)).join(' ')}" data-place="${o.place?1:0}" ${o.fs?'data-fs="1"':''}><use href="#campmap"/>`;
   if(DEMO_SQUARE){ const b=DEMO_BOX; s+=`<rect x="${b.x0}" y="${b.y0}" width="${DEMO_SIDE}" height="${DEMO_SIDE}" fill="#ffffff10" stroke="#ffc857" stroke-width="${2*k}" stroke-dasharray="${8*k} ${6*k}"/><text x="${(b.x0+b.x1)/2}" y="${b.y1+16*k}" fill="#ffc857" font-size="${13*k}" font-weight="700" text-anchor="middle" ${halo(4)}>Demo area · ${demoCfg.side} m × ${demoCfg.side} m</text>`; }
   const pins=[], seen=new Set(); live.forEach(p=>{ if(p.pt&&!seen.has(p.spot)){ seen.add(p.spot); pins.push({id:p.spot,name:p.pt.name,x:p.pt.x,y:p.pt.y}); } });
-  if(me&&me.owner&&pingDraft.pt) pins.push({id:'__pin',name:pingDraft.pt.name+' (draft)',x:pingDraft.pt.x,y:pingDraft.pt.y});
+  if(me&&me.owner&&pingDraft.pt) pins.push({id:'__pin',name:pingDraft.pt.name,x:pingDraft.pt.x,y:pingDraft.pt.y});
   [...SPOTS,...pins].forEach(sp=>{
     s+=`<g ${o.spotClick?`data-act="mapspot" data-id="${sp.id}" style="cursor:pointer"`:''}>`;
     if(act.has(sp.id)) s+=`<circle cx="${sp.x}" cy="${sp.y}" r="${zones[sp.id]}" fill="#ffc85244" stroke="#ff9d00" stroke-width="${2*k}" stroke-dasharray="${6*k} ${5*k}"/><circle class="pulse" cx="${sp.x}" cy="${sp.y}" r="12"/>`;
@@ -1435,7 +1435,8 @@ function pingsView(){
   let h=`<div class="card"><h3>Send a location ping</h3>
    <label>Where</label><select id="pg-spot">${SPOTS.map(s=>`<option value="${s.id}" ${d.spot===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}${d.pt?`<option value="__pin" ${d.spot==='__pin'?'selected':''}>📍 ${esc(d.pt.name)} (random)</option>`:''}</select>
    <div class="row" style="margin-top:6px"><button class="sm" data-act="droppin">${d.pt?'🎲 Re-roll pin':'🎲 Drop a random pin'}</button>${d.pt?`<button class="ghost sm" data-act="clearpin">Remove pin</button>`:''}</div>
-   <div class="small mut">${d.pt?'The pin is shown on the map and expires with the ping.':'Picks a random spot on the map as a one-time place for this ping.'}</div>
+   ${d.pt?`<div class="row" style="margin-top:8px;align-items:center;gap:6px"><div style="display:grid;grid-template-columns:repeat(3,44px);grid-template-rows:repeat(3,40px);gap:4px"><span></span><button class="sm" data-act="pinnudge" data-v="u" aria-label="Move pin up">↑</button><span></span><button class="sm" data-act="pinnudge" data-v="l" aria-label="Move pin left">←</button><span class="mut small" style="text-align:center;align-self:center">pin</span><button class="sm" data-act="pinnudge" data-v="r" aria-label="Move pin right">→</button><span></span><button class="sm" data-act="pinnudge" data-v="d" aria-label="Move pin down">↓</button><span></span></div><div class="grow"><label style="margin:0">Step</label><select id="pg-step">${[2,5,10,25].map(k=>`<option value="${k}" ${(d.step||5)===k?'selected':''}>${k} yd</option>`).join('')}</select></div></div>`:''}
+   <div class="small mut">${d.pt?'The pin is shown on the map and expires with the ping. Teams will see it as "'+esc(d.pt.name)+'".':'Picks a random spot on the map as a one-time place for this ping.'}</div>
    <div class="row"><div class="grow"><label>Time to get there</label><select id="pg-min">${[2,5,7,10,15].map(m=>`<option value="${m}" ${d.min===m?'selected':''}>${m} min</option>`).join('')}</select></div>
    <div class="grow"><label>Who</label><select id="pg-target"><option value="all">All teams</option>${S.teams.map(t=>`<option value="${t.id}" ${d.target===t.id?'selected':''}>${esc(t.name)}</option>`).join('')}</select></div></div>
    <label>Message (optional)</label><input id="pg-msg" maxlength="80" placeholder="Whole team, hats on!" value="${esc(d.msg)}">
@@ -1907,6 +1908,10 @@ document.addEventListener('click',e=>{
   else if(a==='undo'){ const s=S.subs.find(x=>x.id===id); if(s){ s.status='pending'; s.pts=0; s.label=''; ev('A judge reopened a decision',['judge','leader'],{toast:false}); save(); } }
   else if(a==='mapspot'){ if(!me.owner) return; closeFs(); pingDraft.spot=id; tab='pings'; render(); }
   else if(a==='droppin'){ pgSync(); pingDraft.pt=randomPin(); pingDraft.spot='__pin'; render(); toast('Pin dropped. Check the map, re-roll if you do not like it.'); }
+  else if(a==='pinnudge'){ pgSync(); const d=pingDraft; if(!d.pt) return; const st=+(($('#pg-step')||{}).value)||d.step||5; d.step=st;
+    let x=d.pt.x+(v==='r'?st:v==='l'?-st:0), y=d.pt.y+(v==='d'?st:v==='u'?-st:0);
+    const x0=DEMO_SQUARE?DEMO_BOX.x0:0, x1=DEMO_SQUARE?DEMO_BOX.x1:MW, y0=DEMO_SQUARE?DEMO_BOX.y0:0, y1=DEMO_SQUARE?DEMO_BOX.y1:MH;
+    d.pt.x=+Math.min(x1,Math.max(x0,x)).toFixed(1); d.pt.y=+Math.min(y1,Math.max(y0,y)).toFixed(1); render(); }
   else if(a==='clearpin'){ pgSync(); pingDraft.pt=null; if(pingDraft.spot==='__pin') pingDraft.spot='hubbard'; render(); }
   else if(a==='pgtype'){ pgSync(); pingDraft.type=v; render(); }
   else if(a==='pgreq'){ pgSync(); const d=pingDraft; d.req=v==='1';
