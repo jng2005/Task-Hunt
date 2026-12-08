@@ -413,7 +413,8 @@ function save(){ try{ S.savedAt=Date.now(); }catch(e){}
   if(BACKEND) Sync.changed();
   render();
 }
-function resync(){ const n=load(); if(n){ S=n; toastNew(); render(); } }
+let _rq=0;
+function resync(){ const n=load(); if(n){ S=n; toastNew(); if(!_rq) _rq=setTimeout(()=>{ _rq=0; render(); },200); } }
 if(bc) bc.onmessage = resync;
 window.addEventListener('storage',e=>{ if(e.key===KEY) resync(); });
 try{ me = JSON.parse(sessionStorage.getItem('th_me')||'null'); }catch(e){}
@@ -1115,6 +1116,36 @@ function toggleShare(on){
 let lastNorm='', lastTab='', lastMe='', userActAt=0, enterT=null;
 function enterAnim(){ const a=$('#app'); a.classList.remove('enter'); void a.offsetWidth; a.classList.add('enter'); clearTimeout(enterT); enterT=setTimeout(()=>a.classList.remove('enter'),800); }
 function mediaBusy(){ if(Date.now()-userActAt<500) return false; return [...document.querySelectorAll('#app video,#app audio')].some(m=>!m.paused&&!m.ended); }
+/* Update the page in place instead of rebuilding it, so unchanged cards, photos, videos and the map keep their DOM nodes: no flash, no restarted animations, scroll and focus stay put. */
+function morph(root,html){
+  const tpl=document.createElement('template'); tpl.innerHTML=html; syncKids(root,tpl.content);
+}
+function syncKids(a,b){
+  const ak=[...a.childNodes], bk=[...b.childNodes], n=Math.max(ak.length,bk.length);
+  for(let i=0;i<n;i++){
+    const x=ak[i], y=bk[i];
+    if(!y){ x.remove(); continue; }
+    if(!x){ a.appendChild(document.importNode(y,true)); continue; }
+    if(x.nodeType!==y.nodeType||x.nodeName!==y.nodeName){ x.replaceWith(document.importNode(y,true)); continue; }
+    if(x.nodeType===3||x.nodeType===8){ if(x.nodeValue!==y.nodeValue) x.nodeValue=y.nodeValue; continue; }
+    if(x.nodeType!==1) continue;
+    const tag=x.nodeName;
+    if(tag==='SCRIPT'||tag==='STYLE'){ if(x.outerHTML!==y.outerHTML) x.replaceWith(document.importNode(y,true)); continue; }
+    for(const at of [...x.attributes]) if(!y.hasAttribute(at.name)) x.removeAttribute(at.name);
+    for(const at of [...y.attributes]) if(x.getAttribute(at.name)!==at.value) x.setAttribute(at.name,at.value);
+    if(tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT'){
+      if(document.activeElement!==x){
+        if(tag==='INPUT'&&(x.type==='checkbox'||x.type==='radio')) x.checked=y.hasAttribute('checked');
+        else if(tag==='TEXTAREA'){ if(x.value!==y.textContent) x.value=y.textContent; }
+        else if(tag==='INPUT'){ const v=y.getAttribute('value')||''; if(x.value!==v) x.value=v; }
+      }
+      if(tag==='SELECT'){ syncKids(x,y); if(document.activeElement!==x){ const o=[...y.options].findIndex(q=>q.hasAttribute('selected')); if(o>=0&&x.selectedIndex!==o) x.selectedIndex=o; } }
+      continue;
+    }
+    if(tag==='VIDEO'||tag==='AUDIO'||tag==='IMG'||tag==='IMAGE'||tag==='USE') continue;   // attributes already synced; never rebuild media
+    syncKids(x,y);
+  }
+}
 function render(){
   if(isEditing()||mediaBusy()){ dirty=true; return; }
   dirty=false;
@@ -1144,7 +1175,7 @@ function render(){
     ${DEMO?`<div class="demo"><button class="pill" data-act="demo">⚙ Demo tools</button></div>`:''}`;
   // Skip the redraw when nothing visible changed (GPS pings re-save constantly). Rebuilding the page restarts videos and makes the screen flash.
   const norm=html.replace(/<b id="gclock">[^<]*<\/b>/,''), sig=(me&&me.key)+'|'+tab;
-  if(norm!==lastNorm||sig!==lastTab){ const changed=sig!==lastTab; app.innerHTML=html; lastNorm=norm; lastTab=sig; if(changed) enterAnim(); }
+  if(norm!==lastNorm||sig!==lastTab){ const changed=sig!==lastTab; if(changed||!app.firstElementChild) app.innerHTML=html; else morph(app,html); lastNorm=norm; lastTab=sig; if(changed) enterAnim(); }
   drawReveal();
   if(fsOpen) fsDraw();
   tick(true);
@@ -1850,7 +1881,7 @@ function camBack(){
 function commitSub(sub,items,media){
   sub.media=media||items.map(it=>it.kind==='video'?{kind:'video',src:itemSrc(it)}:{kind:'image',src:it.src});
   S.subs.push(sub); const t=task(sub.taskId);
-  ev(`${team(sub.teamId).short} sent proof: ${t.text.slice(0,50)}`,['judge','leader'],{});
+  ev(t.type==='challenge'?`${team(sub.teamId).short} wants to try ${chName(t)} (attempt ${attemptsUsed(sub.teamId,t.id)} of ${attemptsOf(t)}). Find ${(t.label||'').replace(/^See /,'')||'a judge'}.`:`${team(sub.teamId).short} sent proof: ${t.text.slice(0,50)}`,['judge','leader'],{});
 }
 async function sendProof(){
   const t=task(draft.taskId), cur=$('#sn'); if(cur) draft.note=cur.value.trim();
@@ -1884,8 +1915,8 @@ function decide(id,status,pts,label,note){
   const s=S.subs.find(x=>x.id===id); if(!s||s.status!=='pending') return;
   s.status=status; s.pts=pts||0; s.label=label||''; s.note=note||s.note||''; s.judge=me.name; s.jts=Date.now();
   const t=task(s.taskId), tm=team(s.teamId);
-  if(status==='approved') ev(`${tm.short} ${pts<0?'lost':'scored'} ${Math.abs(pts)} on: ${t.text.slice(0,48)}`,['all']);
-  else ev(`${tm.short}: "${t.text.slice(0,40)}" was rejected${note?' ('+note+')':''}`,['team:'+s.teamId,'leader','judge']);
+  if(status==='approved') ev(t.type==='challenge'?`${tm.short} ${pts<0?'failed':'won'} ${chName(t)} (${signed(pts)})`:`${tm.short} ${pts<0?'lost':'scored'} ${Math.abs(pts)} on: ${t.text.slice(0,48)}`,['all']);
+  else ev(`${tm.short}: "${chName(t).slice(0,40)}" was rejected${note?' ('+note+')':''}`,['team:'+s.teamId,'leader','judge']);
   save();
 }
 async function checkin(id){
@@ -2692,12 +2723,12 @@ function toggleBots(){
     if(live.length&&r<.4){ claimPing(bt.id,live[0]); }
     else if(fl.length&&r<.6){ const x=fl[0];
       S.subs.push({id:uid(),taskId:x.id,teamId:bt.id,player:'Bot',ts:Date.now(),mult:multFor(bt.id),bids:boostIds(bt.id),media:x.kind==='inperson'?[]:[{kind:'demo',src:demoImg(bt,x.text)}],note:'',status:'pending'});
-      ev(`${bt.short} sent proof: ${x.text.slice(0,50)}`,['judge','leader']); }
+      ev(x.type==='challenge'?`${bt.short} wants to try ${chName(x)}.`:`${bt.short} sent proof: ${x.text.slice(0,50)}`,['judge','leader']); }
     else if(r<.8){
       const avail=S.tasks.filter(x=>!x.off && !x.flash && (x.tier||1)<=tierOf(bt.id) && !subFor(bt.id,x.id));
       if(avail.length){ const x=avail[Math.floor(Math.random()*avail.length)];
         S.subs.push({id:uid(),taskId:x.id,teamId:bt.id,player:'Bot',ts:Date.now(),mult:multFor(bt.id),bids:boostIds(bt.id),media:x.kind==='inperson'?[]:[{kind:'demo',src:demoImg(bt,x.text)}],note:'',status:'pending'});
-        ev(`${bt.short} sent proof: ${x.text.slice(0,50)}`,['judge','leader']); }
+        ev(x.type==='challenge'?`${bt.short} wants to try ${chName(x)}.`:`${bt.short} sent proof: ${x.text.slice(0,50)}`,['judge','leader']); }
     }
     save();
     const hh=activeHunts().filter(h=>!(h.claims&&h.claims[bt.id])); if(hh.length&&Math.random()<.1) claimHunt(bt.id,hh[0].id,hcode(hh[0]));
