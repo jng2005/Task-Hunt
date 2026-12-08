@@ -413,6 +413,15 @@ img{content-visibility:auto}
 .tabin{animation:tabin .26s cubic-bezier(.22,1,.36,1) both}
 .tabin:nth-child(n+4){animation-delay:.02s}
 </style>
+<script>
+/* Test hook: opening the page with ?ns=name gives that tab its own private saved data and sign-in, so several simulated phones can share one browser. Real phones never use it. */
+(function(){ var m=/[?&]ns=([\w-]+)/.exec(location.search); if(!m) return; var p='ns_'+m[1]+'_', P=Storage.prototype, g=P.getItem, st=P.setItem, r=P.removeItem;
+  P.getItem=function(k){ return g.call(this,this===window.localStorage?p+k:k); };
+  P.setItem=function(k,v){ return st.call(this,this===window.localStorage?p+k:k,v); };
+  P.removeItem=function(k){ return r.call(this,this===window.localStorage?p+k:k); };
+  try{ if(!g.call(localStorage,p+'th_setup_done')) st.call(localStorage,p+'th_setup_done','1'); }catch(e){}
+})();
+</script>
 <script src="config.js"></script>
 </head>
 <body>
