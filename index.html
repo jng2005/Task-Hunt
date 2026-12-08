@@ -399,6 +399,14 @@ nav.bar{transform:translateZ(0);will-change:transform}
 img{content-visibility:auto}
 .toast{will-change:transform,opacity}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+
+/* swipe judging */
+.swwrap{position:relative;margin-bottom:10px;border-radius:18px;overflow:hidden}
+.swwrap .swcard{touch-action:pan-y;position:relative;will-change:transform}
+.swwrap .swcard>.card{margin-bottom:0}
+.swbg{position:absolute;inset:0;display:flex;align-items:center;justify-content:space-between;padding:0 22px;font-weight:800;font-size:18px;opacity:var(--sp,0);transition:background .15s ease;background:#2c5a46;color:#d6f5e3}
+.swwrap[data-dir=n] .swbg{background:#6a3030;color:#ffd6d2}
+.swwrap[data-dir=y] .swn,.swwrap[data-dir=n] .swy{visibility:hidden}
 </style>
 <script src="config.js"></script>
 </head>
@@ -1317,7 +1325,9 @@ function syncKids(a,b){
     syncKids(x,y);
   }
 }
+let swipeOn=true, swiping=false; try{ swipeOn=localStorage.getItem('th_swipe')!=='0'; }catch(e){}
 function render(){
+  if(swiping) return;
   if(isEditing()||mediaBusy()){ dirty=true; return; }
   dirty=false;
   document.body.classList.toggle('easy',!!me&&(me.role==='judge'||(me.role==='leader'&&!me.owner)));
@@ -1622,8 +1632,9 @@ function queueView(mode){
   const isChTab=mode==='chal';
   const pend=S.subs.filter(s=>s.status==='pending'&&isChSub(s)===isChTab).sort((a,b)=>a.ts-b.ts);
   let h=`<div class="row sp"><b>${pend.length} waiting</b><span class="mut small">${isChTab?'teams are coming to you, oldest first':'proof to review, oldest first'}</span></div>`;
+  if(!isChTab) h+=`<div class="row sp" style="margin:-2px 0 8px"><span class="small mut">${swipeOn?'Swipe a card right to approve, left to reject.':'Swipe judging is off.'}</span><button class="sm ghost" data-act="swipetog">Swipe: ${swipeOn?'On':'Off'}</button></div>`;
   if(!pend.length) h+=`<div class="card mut">${isChTab?'No challenges waiting right now.':'No tasks to review right now.'}</div>`;
-  const qcard=s=>{ let h='';
+  const qcard0=s=>{ let h='';
     const t=task(s.taskId), tm=team(s.teamId);
     h+=`<div class="card" style="border-left:4px solid ${tm.color}"><div class="row sp"><b>${esc(tm.short)}</b><span class="small mut">${esc(s.player)} · ${ago(s.ts)}</span></div>
       <div style="margin:4px 0">${t&&t.name?`<b>${esc(t.name)}</b>${t.type==='challenge'?` <span class="small mut">attempt ${attemptsUsed(s.teamId,t.id)} of ${attemptsOf(t)}</span>`:''}<div class="small">${esc(t.text)}</div>`:esc(t?t.text:'?')}</div>
@@ -1640,6 +1651,7 @@ function queueView(mode){
         <div class="row" style="margin-top:8px"><button class="ok grow" data-act="approve" data-id="${s.id}">Approve</button><button class="bad grow" data-act="reject" data-id="${s.id}">Reject</button></div>`;
     }
     return h+`</div>`; };
+  const qcard=s=>{ const c=qcard0(s); return (swipeOn&&!isChTab)?`<div class="swwrap" data-sw="${s.id}"><div class="swbg"><span class="swy">✓ Approve</span><span class="swn">Reject ✕</span></div><div class="swcard">${c}</div></div>`:c; };
   h+=pend.map(qcard).join('');
   const done=S.subs.filter(s=>s.status!=='pending'&&isChSub(s)===isChTab).sort((a,b)=>(b.jts||0)-(a.jts||0)).slice(0,5);
   if(done.length){
@@ -2169,6 +2181,7 @@ document.addEventListener('click',e=>{
   else if(a==='compass') startCompass();
   else if(a==='approve'){ const p=parseInt($('#pt-'+id).value,10); decide(id,'approved',isNaN(p)?0:p,'',$('#rn-'+id).value.trim()); }
   else if(a==='outcome'){ const s=S.subs.find(x=>x.id===id), t=task(s.taskId), o=t.outcomes[+el.dataset.i]; decide(id,'approved',o.pts>0?Math.round(o.pts*s.mult):o.pts,o.label,$('#rn-'+id)?$('#rn-'+id).value.trim():''); }
+  else if(a==='swipetog'){ swipeOn=!swipeOn; try{ localStorage.setItem('th_swipe',swipeOn?'1':'0'); }catch(e){} render(); }
   else if(a==='reject') decide(id,'rejected',0,'',($('#rn-'+id).value||'').trim());
   else if(a==='undo'){ const s=S.subs.find(x=>x.id===id); if(s){ s.status='pending'; s.pts=0; s.label=''; ev('A judge reopened a decision',['judge','leader'],{toast:false}); save(); } }
   else if(a==='mapspot'){ if(!me.owner) return; closeFs(); pingDraft.spot=id; tab='pings'; render(); }
@@ -2915,6 +2928,35 @@ function toggleBots(){
     const hh=activeHunts().filter(h=>!(h.claims&&h.claims[bt.id])); if(hh.length&&Math.random()<.1) claimHunt(bt.id,hh[0].id,hcode(hh[0]));
   },4000);
 }
+
+
+/* ---- swipe to judge (tasks tab). Right = approve with the shown points, left = reject. Turn off with the Swipe switch. ---- */
+(function(){
+  let g=null; const TH=110;
+  document.addEventListener('pointerdown',e=>{
+    const w=e.target.closest&&e.target.closest('.swwrap'); if(!w||!swipeOn) return;
+    if(e.target.closest('button,input,textarea,select,video,a,.fsb,[data-act=mview]')) return;
+    g={w,card:w.querySelector('.swcard'),x:e.clientX,y:e.clientY,dx:0,on:false,id:e.pointerId};
+  });
+  document.addEventListener('pointermove',e=>{
+    if(!g||e.pointerId!==g.id) return; const dx=e.clientX-g.x, dy=e.clientY-g.y;
+    if(!g.on){ if(Math.abs(dy)>14&&Math.abs(dy)>Math.abs(dx)){ g=null; return; } if(Math.abs(dx)<10) return; g.on=true; swiping=true; g.card.style.transition='none'; try{ g.card.setPointerCapture(e.pointerId); }catch(x){} }
+    g.dx=dx; g.card.style.transform=`translateX(${dx}px) rotate(${dx/40}deg)`; g.w.dataset.dir=dx>0?'y':'n'; g.w.style.setProperty('--sp',Math.min(1,Math.abs(dx)/TH));
+  });
+  const end=e=>{
+    if(!g||(e&&e.pointerId!==g.id)) return; const o=g; g=null; if(!o.on) return;
+    const id=o.w.dataset.sw, ok=Math.abs(o.dx)>=TH; o.card.style.transition='transform .22s cubic-bezier(.22,1,.36,1),opacity .22s ease';
+    if(!ok){ o.card.style.transform=''; o.w.style.setProperty('--sp',0); setTimeout(()=>{ swiping=false; render(); },230); return; }
+    o.card.style.transform=`translateX(${o.dx>0?'120%':'-120%'})`; o.card.style.opacity='0';
+    setTimeout(()=>{
+      const approve=o.dx>0, pt=document.getElementById('pt-'+id), note=document.getElementById('rn-'+id);
+      const p=pt?parseInt(pt.value,10):0, nt=note?note.value.trim():'';
+      swiping=false; decide(id,approve?'approved':'rejected',approve?(isNaN(p)?0:p):0,'',nt);
+      toast((approve?'Approved. ':'Rejected. ')+'Undo is under Recent decisions.');
+    },200);
+  };
+  document.addEventListener('pointerup',end); document.addEventListener('pointercancel',end);
+})();
 
 /* ================= TICK ================= */
 let lastKey='';
