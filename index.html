@@ -2778,7 +2778,7 @@ function leaderHuntCards(){
     if(h.state==='expired') return `<div class="banner mult"><b>${ic('clock')} Hunt over.</b> <span class="small">Time ran out. Thank you!</span></div>`;
     return `<div class="banner ping"><div class="row sp"><div><b>${ic('target')} You are being hunted</b><div class="small">${h.state==='live'?'Show this code only to a team standing in front of you.':'Paused by Josh.'}</div></div>
       <div class="big" style="letter-spacing:5px">${esc(hcode(h))}</div></div>
-      <div class="small" style="margin-top:6px">Code ${Math.min(h.ci+1,h.codes.length)} of ${h.codes.length} · Reward: ${hrew(h)} · ${claims} of ${S.teams.length} teams found you${h.state==='live'&&h.endsAt?` · ends in <b data-until="${h.endsAt}">${mmss(h.endsAt-Date.now())}</b>`:''}</div>
+      <div class="small" style="margin-top:6px">${claims} of ${S.teams.length} teams found you${h.state==='live'&&h.endsAt?` · ends in <b data-until="${h.endsAt}">${mmss(h.endsAt-Date.now())}</b>`:''}</div>
       <div class="small" style="margin-top:4px">${!sharing?'⚠ Turn on Share my location below so kids can find you.':pos?`Last ping went out ${ago(pos.ts)}. Next in <b data-until="${pos.ts+30000}">${mmss(pos.ts+30000-Date.now())}</b>.`:'Your first ping goes out in a moment.'}</div></div>`;
   }).join('');
 }
