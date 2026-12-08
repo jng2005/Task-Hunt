@@ -566,7 +566,7 @@ function seed(){
     teams:TEAM_DEFS, tasks, subs:[], pings:[], bonus:[], feed:[],
     leaders:DEMO?{bot_leader:{key:'bot_leader',name:'Jamie',demo:true,ts:Date.now()}}:{}, hunts:[], huntPos:{},
     locs:DEMO?{bot_leader:{teamId:'leader',name:'Jamie',x:580,y:423,ts:Date.now()}}:{},
-    mult:{global:null,teams:{}}, tiers:{2:15,3:35}, tierTeam:{}});
+    mult:{global:null,teams:{}}, tiers:{2:15,3:35}, tierTeam:{}, seedRev:SEED_REV});
 }
 
 /* ================= STATE + SYNC ================= */
@@ -600,7 +600,17 @@ function resync(){ const n=load(); if(n){ S=n; toastNew(); if(!_rq) _rq=setTimeo
 if(bc) bc.onmessage = resync;
 window.addEventListener('storage',e=>{ if(e.key===KEY) resync(); });
 try{ me = JSON.parse(sessionStorage.getItem('th_me')||'null'); }catch(e){}
-S = load() || seed();
+const SEED_REV=3;   /* bump when the built-in task or challenge list changes: demo copies saved on phones get the new list */
+function migrateSeed(){
+  if(!DEMO||!S||S.seedRev===SEED_REV) { if(S) S.seedRev=S.seedRev||SEED_REV; return; }
+  const fresh=seed().tasks, isSeed=t=>/^[tc]\d+$/.test(t.id);
+  S.tasks=fresh.concat((S.tasks||[]).filter(t=>!isSeed(t)));
+  const ids=new Set(S.tasks.map(t=>t.id));
+  S.subs=(S.subs||[]).filter(x=>ids.has(x.taskId)&&!isSeed({id:x.taskId}));
+  S.bonus=(S.bonus||[]).filter(b=>!/^(chf|chstop):/.test(b.id||''));
+  S.seedRev=SEED_REV; try{ localStorage.setItem(KEY,JSON.stringify(S)); }catch(e){}
+}
+S = load() || seed(); migrateSeed();
 /* ================= SERVER SYNC =================
    Phones share one game through a small hosted database (Supabase). Everything below only runs when config.js has a project URL and key.
    Without it the app works exactly as before, on this phone only.
