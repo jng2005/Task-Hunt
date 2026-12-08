@@ -314,32 +314,43 @@ const BOUNDS = {lat:[39.00724,39.01276], lng:[-119.9457,-119.9383]};
 
 /* [pts, kind(photo|video|inperson), proof label, files needed, text, flag] from the 2026 sheet */
 const TASKS_SEED = [
- [1,'photo','Selfie',1,'Take a selfie with an animal (wild or domestic)'],
- [1,'photo','Photo',1,'Take a group photo with another church youth group member'],
- [1,'video','Video',1,'Take a video of someone making their bed'],
- [1,'inperson','See Josh',1,'Hold your breath for 1 minute'],
- [1,'photo','Photo',1,'Group selfie in front of the lodge sign'],
- [1,'photo','Photo',1,"Find a tree you can't wrap your arms around"],
- [1,'photo','Photo',1,'Find a pinecone bigger than your hand'],
- [1,'video','Video',1,'Chug a full 16oz water bottle in one video'],
- [2,'photo','Photo',1,'Find a person over 60 and get a picture of you tying their shoe'],
- [2,'photo','Photo',1,'Take a picture with an insect','weather'],
- [2,'inperson','Show Josh',1,"Charge one team member's phone to 100%"],
- [2,'inperson','See Josh',1,'Sit and do nothing for 10 min'],
- [2,'photo','Photo',1,'Recreate a popular theater scene at the amphitheater'],
- [2,'photo','Photo',1,'Take a picture of a fish in the lake','weather'],
- [2,'photo','Photo',1,'Picture of 1 member holding more than 15 firewood LOGS'],
- [2,'photo','6 photos',6,'Find 6 different colored cars (clear distinction)'],
- [3,'photo','10 photos',10,"Take 10 different 'pregnancy photos' at the dock of the lake"],
- [3,'video','Video of climb up',1,'Have one member piggyback another and climb all the stairs up to the cabin'],
- [3,'video','3 videos',3,'Video of at least 3 team members skipping a rock (bounce at least 4x)'],
- [3,'photo','Photo',1,'Make a snowman to knee height','weather'],
- [3,'photo','Photo with leader + coffee',1,'Go to cabin 28 and buy a leader a coffee'],
- [3,'inperson','Bring to Josh',1,'Biggest pinecone (winner takes 3)','contest'],
- [4,'inperson','Bring to Josh',1,'Find a hidden pack of Haribo gummy bears and bring it to Josh unopened'],
- [4,'video','Video',1,'Find Josh T. and give him at least 20 goochie goochie goos'],
- [4,'photo','Photo with kitchen crew',1,'Write a thank you card to the kitchen crew with at least one drawn picture'],
- [3,'video','Video',1,'Find Pastor Steve and sing Father Abraham with them']
+ // [points, kind, button label, count, text, flag, tier]
+ [1,'photo','Photo',1,'Photo of you holding a bug in your hand','',1],
+ [1,'photo','Photo',1,'Group photo with another church youth group member','',1],
+ [1,'photo','Photo',1,'Group photo in front of the lodge sign','',1],
+ [1,'photo','Photo',1,'Photo of a teammate hanging by hugging a tree, like a koala','',1],
+ [1,'photo','Photo',1,'Find a pinecone bigger than your hand','',1],
+ [2,'inperson','Show a judge',1,"Charge one team member's phone to 100% (show a judge)",'',1],
+ [2,'photo','Photo',1,'Human pyramid at the amphitheater','',1],
+ [2,'photo','Photo',1,'One member holding more than 15 firewood logs','',1],
+ [1,'photo','Photo',1,'Team photo where everyone is mid-jump, feet off the ground','',1],
+ [2,'video','Video',1,'15-second weather report from outside, news anchor style','',1],
+ [2,'photo','Photo',1,'Make a paper snowflake and hold it up to a window with the lake behind it','',1],
+ [1,'photo','Photo',1,'Group photo at the Amphitheater','',1],
+ [1,'photo','Photo',1,'Group photo inside Hubbard Lodge, in front of a fireplace','',1],
+ [1,'photo','Photo',1,'Group photo at the beachside','',1],
+ [1,'photo','Photo',1,'Group photo at the edge of the dock','',1],
+ [1,'photo','Photo',1,'Group photo at the Main Office','',1],
+ [2,'video','Video',1,'Video of someone making their bed','',2],
+ [2,'photo','Photo',1,'Find a person over 60 and photograph yourself tying their shoe','',2],
+ [2,'photo','Photo',1,'A teammate "holds" a tiny team, really the rest of the teammates far away in the same photo','',2],
+ [3,'photo','Photo',1,'Find a custom-named license plate','',2],
+ [3,'photo','Photo',1,'Sit in a lifeguard chair while the team bows down to you','',2],
+ [3,'photo','Photo with adult + coffee',1,'Go to cabin 28 and buy any PVBC adult a coffee','',2],
+ [3,'photo','Photo with kitchen crew',1,'Thank-you card to the kitchen crew with five drawn pictures','',2],
+ [3,'photo','Photo',1,'Snow angel with the whole team in one connected row','',2],
+ [3,'video','Video',1,'Nature-documentary narration of a teammate walking through snow','',2],
+ [3,'video','Video',1,'10 seconds of affirmations to a snowman','',2],
+ [3,'photo','Photo',1,'Photo of two team members barefoot in the snow','',2],
+ [3,'photo','Photo',1,'Something round, something square and something triangular in one photo','',2],
+ [3,'video','Video',1,'Teammate does a trust fall, do not catch them. Let them fall into snow','',2],
+ [6,'photo','Photo',1,'Make a 3-ball, hip-height snowman','',3],
+ [3,'video','Video',1,'Kick the snowman down (filmed after the snowman task)','',3],
+ [4,'video','Video',1,'Juggle three rocks long enough to impress the judges (judged)','',3],
+ [4,'inperson','Bring to Josh',1,'Find the hidden pack of Haribo and bring it to Josh unopened','',3],
+ [4,'video','Video',1,'Find XXX and give them 5 goochie goochie goos','',3],
+ [4,'video','Video',1,'David and Goliath: smallest teammate hits the biggest with a soft snowball','',3],
+ [4,'photo','Photo',1,'Bury a teammate lying down in the snow up to the neck','',3]
 ];
 /* [text, kind, proof label, [[outcome label, pts],...], flag] */
 const CH_SEED = [
@@ -361,7 +372,7 @@ const FLAG_TEXT = {weather:'Weather / season dependent', safety:'Safety review (
 
 function seed(){
   const tasks = [];
-  TASKS_SEED.forEach((r,i)=>tasks.push({id:'t'+(i+1),type:'task',pts:r[0],kind:r[1],label:r[2],need:r[3],text:r[4],flag:r[5]||'',off:false}));
+  TASKS_SEED.forEach((r,i)=>tasks.push({id:'t'+(i+1),type:'task',pts:r[0],kind:r[1],label:r[2],need:r[3],text:r[4],flag:r[5]||'',off:false,tier:r[6]}));
   CH_SEED.forEach((r,i)=>tasks.push({id:'c'+(i+1),type:'challenge',kind:r[1],label:r[2],need:1,text:r[0],outcomes:r[3].map(o=>({label:o[0],pts:o[1]})),flag:r[4]||'',off:false}));
   return norm({v:1,gameOn:false,game:{state:'idle'},help:[],reveal:null,tierAt:{},calib:{},mapVisible:false,freeze:false,frozen:null,
     teams:TEAM_DEFS, tasks, subs:[], pings:[], bonus:[], feed:[],
