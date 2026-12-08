@@ -827,7 +827,7 @@ const Sync = {
     rows.forEach(r=>{
       const k=r.coll+'|'+r.id, cur=cache.get(k), lh=cur?this.H(cur):null, sh=this.synced.get(k)||null;
       const mine=mayWrite(r.coll,r.id,(cur&&cur.d)||r.data||{});
-      if(mine&&lh!==sh&&!(r.deleted&&!cur)) return;           // my own unsent change wins and goes up next
+      if(mine&&!this.fullAdopt&&lh!==sh&&!(r.deleted&&!cur)) return;   /* on a first full load the local copy is blank, so nothing of mine is unsent: take the server's version (otherwise a late joiner never gets the game settings and sees 'not started') */           // my own unsent change wins and goes up next
       try{ applyRec(r.coll,r.id,r.data||{},r.deleted); touched.push(k); }catch(e){ this.lastErr='apply '+r.coll+': '+e.message; }
     });
     norm(S);
