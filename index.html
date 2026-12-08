@@ -949,11 +949,13 @@ function toast(msg,sn){
   $('#toasts').appendChild(el); if(typeof sn==='string') snd(sn);
   setTimeout(()=>el.remove(),5200);
 }
+const toasted=new Set();
 function toastNew(){
   if(!me) return;
-  const fresh=S.feed.filter(f=>f.ts>lastToast && f.by!==me.key && f.toast!==false);
-  fresh.reverse().forEach(f=>{ if(visibleTo(f)) toast(f.text,f.snd); });
-  if(S.feed[0]) lastToast=Math.max(lastToast,S.feed[0].ts);
+  /* Feed lines can arrive out of order (another phone's write lands after ours), so remember which ones were shown instead of trusting feed[0] */
+  const fresh=S.feed.filter(f=>f.ts>lastToast && f.by!==me.key && f.toast!==false && !toasted.has(f.id));
+  fresh.sort((a,b)=>a.ts-b.ts).forEach(f=>{ toasted.add(f.id); if(visibleTo(f)) toast(f.text,f.snd); });
+  if(toasted.size>400){ [...toasted].slice(0,200).forEach(i=>toasted.delete(i)); }
 }
 
 /* ================= MAP ================= */
@@ -1868,6 +1870,7 @@ window.addEventListener('online',()=>{ flushOutbox(); Sync.kick(); render(); });
 window.addEventListener('offline',()=>render());
 
 function decide(id,status,pts,label,note){
+  { const fresh=load(); if(fresh) S=fresh; }   /* another judge's phone may have decided this already */
   const s=S.subs.find(x=>x.id===id); if(!s||s.status!=='pending') return;
   s.status=status; s.pts=pts||0; s.label=label||''; s.note=note||s.note||''; s.judge=me.name; s.jts=Date.now();
   const t=task(s.taskId), tm=team(s.teamId);
