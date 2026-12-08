@@ -129,6 +129,7 @@ begin
     when 'help'       then r in ('leader','judge') or p_data->>'key' = my_key()
     when 'sfeed'      then r in ('leader','judge') or p_data->>'by' = my_key()   -- own rows only, so a phone can upsert what it wrote
     when 'huntsecret' then r = 'leader'
+    when 'pres'       then my_owner() or p_data->>'key' = my_key()   -- phone status reports: the owner sees all, everyone else only their own
     else true end;
 end $$;
 
@@ -148,11 +149,12 @@ begin
       when 'tiers' then p_id = t
       when 'multT' then p_id = t
       when 'acks'  then split_part(p_id, ':', 2) = k
+      when 'pres'  then p_id = k
       else false end;
   elsif r = 'judge' then
-    return p_coll in ('subs','feed','sfeed','bonus','tiers','acks','settings','multT') or (p_coll = 'locs' and p_id = k);
+    return p_coll in ('subs','feed','sfeed','bonus','tiers','acks','settings','multT') or (p_coll in ('locs','pres') and p_id = k);
   else -- leader
-    return p_coll in ('feed','sfeed','help','hunts','huntPos','tiers','acks','settings','bonus','multT') or (p_coll in ('locs','leaders') and p_id = k);
+    return p_coll in ('feed','sfeed','help','hunts','huntPos','tiers','acks','settings','bonus','multT') or (p_coll in ('locs','leaders','pres') and p_id = k);
   end if;
 end $$;
 
