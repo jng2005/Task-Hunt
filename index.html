@@ -590,7 +590,8 @@ function seed(){
 let S = null, me = null, tab = null, seg = 'task', dirty = false, lastToast = Date.now();
 let mem = null, bc = null;
 try{ bc = new BroadcastChannel('taskhunt'); }catch(e){}
-function norm(o){ if(!o) return o; o.pres=o.pres||{}; o.msgs=o.msgs||[]; o.leaders=o.leaders||{}; o.hunts=o.hunts||[]; o.huntPos=o.huntPos||{};
+function norm(o){ if(!o) return o; o.pres=o.pres||{};
+  if(o.game&&o.game.state){ o.gameOn=(o.game.state==='running'); }   /* the clock's state is the one truth: a running timer always means the game is on, so no stale 'not started' banner or switched-off buttons */ o.msgs=o.msgs||[]; o.leaders=o.leaders||{}; o.hunts=o.hunts||[]; o.huntPos=o.huntPos||{};
   o.hunts.forEach(h=>{ if(!h.codes && h.state===undefined){ h.codes=[h.code||'0000']; h.ci=0; h.state=h.active?'live':'paused'; h.rv=h.rv||1; h.announced=true; } });
   if(!DEMO){ delete o.leaders.bot_leader; if(o.locs) delete o.locs.bot_leader; }
   if(DEMO&&!o.leaders.bot_leader){ o.leaders.bot_leader={key:'bot_leader',name:'Jamie',demo:true,ts:Date.now()}; o.locs=o.locs||{}; o.locs.bot_leader=o.locs.bot_leader||{teamId:'leader',name:'Jamie',x:580,y:423,ts:Date.now()}; }
@@ -1398,7 +1399,7 @@ function render(){
     ${statusBar()}
     ${installBanner()}
     ${!online()?`<div class="banner info"><b>${ic('wifioff')} No signal.</b> <span class="mut">Proof is saved on your phone and sends when you're back online${outbox.length?' ('+outbox.length+' waiting)':''}.</span></div>`:''}
-    ${(!S.gameOn)?`<div class="banner info"><b>${S.game.state==='idle'||S.game.state==='starting'?'Task Hunt has not started yet.':S.game.state==='ended'?'Time is up. Task Hunt is over.':'Task Hunt is paused.'}</b> <span class="mut">${S.game.state==='ended'?'Judges can still finish reviewing proof.':'Submissions and location sharing are off until the game is running.'}</span></div>`:''}
+    ${(!S.gameOn&&S.game.state!=='running')?`<div class="banner info"><b>${S.game.state==='idle'||S.game.state==='starting'?'Task Hunt has not started yet.':S.game.state==='ended'?'Time is up. Task Hunt is over.':'Task Hunt is paused.'}</b> <span class="mut">${S.game.state==='ended'?'Judges can still finish reviewing proof.':'Submissions and location sharing are off until the game is running.'}</span></div>`:''}
     ${me.role==='player'?helpStatusBar():''}${me.role==='leader'?helpBar():''}
     ${me.role==='player'?boostBar():''}${body}
     <nav class="bar"><div class="in">${tabs.map(t=>`<button class="${t[0]===tab?'on':''}" data-act="tab" data-v="${t[0]}"><b>${ic(t[1])}</b>${t[2]}${(t[0]==='queue'||t[0]==='chal')&&pendingOf(t[0])?`<span class="badge">${pendingOf(t[0])}</span>`:''}</button>`).join('')}</div></nav>
@@ -2913,7 +2914,7 @@ function peopleView(){
     const tracked=p.role==='player'||p.role==='leader'||p.role==='owner';
     const locOk=tracked&&!!loc&&n-loc.ts<90000;
     const locTxt=!tracked?'not tracked':!loc?(q&&q.gps?'GPS blocked':'no location'):n-loc.ts<90000?'sharing'+(loc.acc?' ±'+Math.round(loc.acc)+' m':''):'location '+agoTxt(n-loc.ts);
-    const det=[]; if(q){ if(q.vis==='hidden') det.push('<b>app in background</b>'); if(q.bat!=null) det.push('battery '+q.bat+'%'+(q.chg?' (charging)':'')); det.push(q.plat==='ios'?'iPhone':q.plat==='android'?'Android':'computer'); det.push(q.pwa?'installed':'in browser'); if(q.net&&q.net!=='4g') det.push('signal '+q.net); }
+    const det=[]; if(q&&q.vis==='hidden') det.push('<b>app in background</b>');
     return `<div class="pp"><div><b>${esc(p.name)}</b></div><div class="small mut">${tm?`<span class="chip">${esc(tm.short||tm.name)}</span> `:''}<span class="chip">${esc(p.role)}</span></div>
       <div class="dots"><span class="dotw" title="${esc(connTxt)}"><i class="dot ${connOk?'g':q||p.role?'r':'n'}"></i>${connOk?'online':'offline'}</span><span class="dotw" title="${esc(locTxt)}"><i class="dot ${!tracked?'n':locOk?'g':'r'}"></i>${!tracked?'—':locOk?'GPS':'no GPS'}</span></div>
       <div class="ppd"><span>${esc(connTxt)}</span><span>${esc(locTxt)}</span>${det.map(x=>`<span>${x}</span>`).join('')}</div></div>`; }).join('');
