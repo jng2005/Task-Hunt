@@ -1533,7 +1533,7 @@ function huntView(){
   const curT=tierOf(me.teamId), listAll=S.tasks.filter(x=>x.type===seg && !x.off && !x.flash), seenFirst={};
   const vis=listAll.filter(x=>(x.tier||1)<=curT), okN=vis.filter(x=>{ const q=subFor(me.teamId,x.id); return q&&q.status==='approved'; }).length, waitN=vis.filter(x=>{ const q=subFor(me.teamId,x.id); return q&&q.status==='pending'; }).length;
   if(!pre&&vis.length) h+=`<div class="prog"><div class="row sp"><b>${okN} of ${vis.length} done</b><span class="small mut">${waitN?waitN+' waiting for a judge':''}</span></div><div class="bar-bg" style="margin:6px 0 8px"><div class="bar-fg" style="width:${Math.max(2,okN/vis.length*100)}%;background:var(--ok)"></div></div>
-    <button class="sm ${hideComp?'on':''}" data-act="hidecomp" aria-pressed="${hideComp}">${hideComp?'Showing open only. Show all':'Hide completed'}</button></div>`;
+    <button class="sm ghost" data-act="hidecomp" aria-pressed="${hideComp}">${hideComp?'Show completed':'Hide completed'}</button></div>`;
   let shown=0;
   vis.forEach(x=>{
     if(pre){ h+=lockedCard(x,null,'Opens when the game starts'); return; }
@@ -1569,7 +1569,7 @@ function lockedCard(x,need,label){
 }
 /* Unlock animation + auto scroll */
 let newTierGlow=null, seenTier=null, seenKey='';
-let hideComp=false; try{ hideComp=localStorage.getItem('th_hidecomp')==='1'; }catch(e){}
+let hideComp=true; try{ hideComp=localStorage.getItem('th_hidecomp2')!=='0'; }catch(e){}
 function checkUnlock(){
   if(!me||me.role!=='player'){ seenTier=null; seenKey=''; return; }
   const cur=tierOf(me.teamId), key=me.key+'|'+me.teamId;
@@ -2123,7 +2123,7 @@ document.addEventListener('click',e=>{
   else if(a==='vclose') closeViewer();
   else if(a==='vzoom'){ el.classList.toggle('z'); }
   else if(a==='vnav'&&vw){ const sub=S.subs.find(x=>x.id===vw.sid); if(sub){ const n=sub.media.length; openViewer(vw.sid,(vw.i+ +v+n)%n); } }
-  else if(a==='hidecomp'){ hideComp=!hideComp; try{ localStorage.setItem('th_hidecomp',hideComp?'1':'0'); }catch(e){} render(); }
+  else if(a==='hidecomp'){ hideComp=!hideComp; try{ localStorage.setItem('th_hidecomp2',hideComp?'1':'0'); }catch(e){} render(); }
   else if(a==='jrole'){ joinRole=v; render(); }
   else if(a==='switch'){ openModal(`<h3 style="margin:0 0 8px">${DEMO?'Switch role':'Your account'}</h3><div class="mut small" style="margin-bottom:10px">${DEMO?'Demo shortcuts.':'Signed in as '+esc(me.name)+' ('+esc(me.role)+').'}</div>
      <div class="row" style="flex-wrap:wrap">${DEMO?`<button data-act="quick" data-v="player">Player</button><button data-act="quick" data-v="owner">Owner (Josh)</button><button data-act="quick" data-v="leader">Leader (Maya)</button><button data-act="quick" data-v="judge">Judge</button>`:''}<button data-act="setup">Phone setup</button><button class="ghost" data-act="leave">Sign out</button></div>
