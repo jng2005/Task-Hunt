@@ -430,6 +430,40 @@ img{content-visibility:auto}
 .dot{width:11px;height:11px;border-radius:50%;display:inline-block;flex:none}
 .dot.g{background:#2fb344;box-shadow:0 0 0 3px rgba(47,179,68,.18)}.dot.r{background:#d63939;box-shadow:0 0 0 3px rgba(214,57,57,.18)}.dot.n{background:#aab2bd}
 .ppd{grid-column:1/-1;font-size:12px;opacity:.75;display:flex;flex-wrap:wrap;gap:2px 12px}
+#gmodal{position:fixed;inset:0;background:#000a;display:none;align-items:flex-end;justify-content:center;z-index:80}
+#gmodal.on{display:flex}
+#gmodal .sheet{background:var(--card);border-top-left-radius:18px;border-top-right-radius:18px;border:1px solid var(--line);width:100%;max-width:520px;max-height:88vh;overflow:auto;padding:16px 16px 28px}
+#gmodal .sheet{background:linear-gradient(180deg,#1d4f8f,var(--card) 60%);border:4px solid var(--edge);border-bottom:0;border-radius:24px 24px 0 0;box-shadow:inset 0 3px 0 var(--lift),0 -6px 0 rgba(6,21,47,.5)}
+#gmodal{background:rgba(3,10,26,.72)}
+#gmodal{background:rgba(8,14,18,.66);transition:opacity .22s ease}
+#gmodal .sheet{background:linear-gradient(180deg,#294049,var(--card) 60%);border-width:3px;box-shadow:inset 0 2px 0 var(--lift),0 -4px 0 rgba(20,32,41,.5);animation:sheetUp .32s cubic-bezier(.22,1,.36,1)}
+#guide{position:fixed;inset:0;z-index:120;background:var(--bg);display:none}
+#guide.on{display:block}
+#guide .gcol{height:100%;max-width:520px;margin:0 auto;display:flex;flex-direction:column}
+#guide .gtop{display:flex;align-items:center;justify-content:space-between;padding:calc(12px + env(safe-area-inset-top)) 16px 4px}
+#guide .gslides{flex:1;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+#guide .gslides::-webkit-scrollbar{display:none}
+#guide .gsl{flex:none;width:100%;scroll-snap-align:start;scroll-snap-stop:always;padding:18px 26px;overflow:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+#guide .gsl h2{margin:14px 0 8px;font-size:26px}
+#guide .gsl p{margin:0;font-size:17px;line-height:1.45;color:var(--ink);max-width:420px}
+#guide .gico{width:84px;height:84px;border-radius:50%;border:3px solid;display:flex;align-items:center;justify-content:center}
+#guide .gico .ic{width:40px;height:40px}
+#guide .gv{margin-top:18px;display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center;width:100%}
+#guide .gsvg{width:240px;max-width:100%;margin-top:14px}
+#guide .gbot{padding:10px 16px calc(16px + env(safe-area-inset-bottom))}
+#guide .gdots{display:flex;gap:7px;justify-content:center;margin-bottom:12px}
+#guide .gdots i{width:8px;height:8px;border-radius:50%;background:#4d6d90;transition:width .2s}
+#guide .gdots i.on{background:var(--accent);width:22px;border-radius:5px}
+#guide .gapp{position:absolute;inset:0}
+#guide .gscroll{position:absolute;inset:0;overflow:auto;padding:12px 14px 0;max-width:520px;margin:0 auto}
+#guide #gspot{position:fixed;border-radius:14px;box-shadow:0 0 0 9999px rgba(3,8,16,.74);border:3px solid var(--accent);pointer-events:none;z-index:250;transition:all .22s ease;display:none}
+#guide #gtip{position:fixed;left:0;right:0;z-index:260;display:flex;justify-content:center;padding:0 14px;pointer-events:none}
+#guide #gtip.mid{top:0;bottom:0;align-items:center;background:rgba(3,8,16,.78);pointer-events:auto}
+#guide .gtipin{pointer-events:auto;background:var(--card2);border:2px solid var(--accent);border-radius:16px;padding:12px 14px;width:100%;max-width:400px;box-shadow:0 10px 30px #000a}
+#guide #gmodal{z-index:200}
+#guide #gmodal .sheet{animation:none!important}
+#guide nav.bar{z-index:150}
+@media (prefers-reduced-motion:reduce){#guide #gspot{transition:none}}
 </style>
 <script>
 /* Test hook: opening the page with ?ns=name gives that tab its own private saved data and sign-in, so several simulated phones can share one browser. Real phones never use it. */
@@ -456,6 +490,7 @@ img{content-visibility:auto}
 <div id="fsmap"><div class="fsbar"><b>Campus map</b><div class="row"><button data-act="fszoom" data-v="in" aria-label="Zoom in">＋</button><button data-act="fszoom" data-v="out" aria-label="Zoom out">－</button><button data-act="fszoom" data-v="reset">Reset</button><button class="pri" data-act="mapclose"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg> Close map</button></div></div><div id="fsstage"></div></div>
 <div id="toasts"></div>
 <div id="modal"><div class="sheet" id="sheet"></div></div>
+<div id="guide"></div>
 
 <script>
 "use strict";
@@ -655,7 +690,7 @@ const bonusId = b=>b.id||('b'+hash32([b.teamId,b.pts,b.reason,b.ts].join('|')));
 const isStaffEv = f=>(f.aud||['all']).every(a=>a==='judge'||a==='leader'||/^key:[lj]_/.test(a));
 function recsOf(s){
   const R=new Map(), put=(c,id,d)=>R.set(c+'|'+id,{c,id,d}), m=s.mult||{teams:{}};
-  put('settings','main',{game:s.game,gameOn:!!s.gameOn,tiers:s.tiers,mapVisible:!!s.mapVisible,freeze:!!s.freeze,frozen:s.frozen||null,reveal:s.reveal||null,mg:m.global||null,rq:s.reqTiers||null});
+  put('settings','main',{game:s.game,gameOn:!!s.gameOn,tiers:s.tiers,mapVisible:!!s.mapVisible,freeze:!!s.freeze,frozen:s.frozen||null,reveal:s.reveal||null,mg:m.global||null,rq:s.reqTiers||null,ga:s.guideAt||0});
   (s.teams||[]).forEach((t,i)=>put('teams',t.id,Object.assign({},t,{_i:i})));
   (s.tasks||[]).forEach((t,i)=>put('tasks',t.id,Object.assign({},t,{_i:i})));
   (s.cpts||[]).forEach((t,i)=>put('cpts',t.id,Object.assign({},t,{_i:i})));
@@ -704,7 +739,7 @@ function arrUp(arr,id,d,idf,sorter){ const i=arr.findIndex(x=>idf(x)===id); if(d
 function applyRec(c,id,d,del){
   d=del?null:d;
   switch(c){
-    case 'settings': if(!d) break; S.game=d.game||S.game; S.gameOn=!!d.gameOn; if(d.tiers) S.tiers=d.tiers; S.reqTiers=d.rq||S.reqTiers||null; S.mapVisible=!!d.mapVisible; S.freeze=!!d.freeze; S.frozen=d.frozen||null; S.reveal=d.reveal||null; S.mult=S.mult||{global:null,teams:{}}; S.mult.global=d.mg||null; break;
+    case 'settings': if(!d) break; S.game=d.game||S.game; S.gameOn=!!d.gameOn; if(d.tiers) S.tiers=d.tiers; S.reqTiers=d.rq||S.reqTiers||null; S.mapVisible=!!d.mapVisible; S.freeze=!!d.freeze; S.frozen=d.frozen||null; S.reveal=d.reveal||null; S.mult=S.mult||{global:null,teams:{}}; S.mult.global=d.mg||null; S.guideAt=d.ga||0; break;
     case 'teams': case 'tasks': case 'cpts': arrUp(S[c],id,d,x=>x.id,byIdx); break;
     case 'subs': arrUp(S.subs,id,d,x=>x.id,(a,b)=>a.ts-b.ts); break;
     case 'pings': { const old=S.pings.find(x=>x.id===id); if(d) d.checkins=old?old.checkins:{}; arrUp(S.pings,id,d,x=>x.id); } break;
@@ -1446,7 +1481,7 @@ function render(){
     ${!online()?`<div class="banner info"><b>${ic('wifioff')} No signal.</b> <span class="mut">Proof is saved on your phone and sends when you're back online${outbox.length?' ('+outbox.length+' waiting)':''}.</span></div>`:''}
     ${(!S.gameOn&&S.game.state!=='running')?`<div class="banner info"><b>${S.game.state==='idle'||S.game.state==='starting'?'Task Hunt has not started yet.':S.game.state==='ended'?'Time is up. Task Hunt is over.':'Task Hunt is paused.'}</b> <span class="mut">${S.game.state==='ended'?'Judges can still finish reviewing proof.':'Submissions and location sharing are off until the game is running.'}</span></div>`:''}
     ${me.role==='player'?helpStatusBar():''}${me.role==='leader'?helpBar():''}
-    ${me.role==='player'?boostBar():''}${body}
+    ${me.role==='player'?boostBar():''}${body}${me.role==='player'&&tab==='hunt'?`<button class="ghost" style="width:100%;margin:8px 0 4px" data-act="guideopen">${ic('flag')} How to play</button>`:''}
     <nav class="bar"><div class="in">${tabs.map(t=>`<button class="${t[0]===tab?'on':''}" data-act="tab" data-v="${t[0]}"><b>${ic(t[1])}</b>${t[2]}${(t[0]==='queue'||t[0]==='chal')&&pendingOf(t[0])?`<span class="badge">${pendingOf(t[0])}</span>`:''}${t[0]==='hunt'&&unseen?'<span class="tabdot" aria-label="New ping or hunt"></span>':''}</button>`).join('')}</div></nav>
     ${DEMO?`<div class="demo"><button class="pill" data-act="demo">⚙ Demo tools</button></div>`:''}`;
   // Skip the redraw when nothing visible changed (GPS pings re-save constantly). Rebuilding the page restarts videos and makes the screen flash.
@@ -1459,6 +1494,7 @@ function render(){
   drawReveal();
   if(fsOpen) fsDraw();
   tick(true);
+  guideCheck();
 }
 function navFor(r){
   if(r==='player') return [['hunt','target','Hunt'],['map','map','Map'],['scores','trophy','Scores']];
@@ -1953,7 +1989,7 @@ async function runBackendCheck(){
 }
 function boostsView(){
   const n=Date.now(), g=S.mult.global;
-  let h=boostBoard()+gameCard()+annoCard()+revealCard()+teamsCard()+backendCard();
+  let h=boostBoard()+gameCard()+guideCard()+annoCard()+revealCard()+teamsCard()+backendCard();
   h+=`<div class="card"><div class="row sp"><div><b>Teams can see each other</b><div class="small mut">Unlock the map for players. Leaders always see everyone.</div></div>
    <label class="sw"><input type="checkbox" id="mapvis" ${S.mapVisible?'checked':''}><span></span></label></div>
    <hr><div class="row sp"><div><b>Freeze scoreboard</b><div class="small mut">Players see frozen scores until you unfreeze (final reveal).</div></div>
@@ -2422,6 +2458,9 @@ document.addEventListener('click',e=>{
     newT.text=''; ev('New '+newT.type+' added: '+text.slice(0,40),['leader'],{toast:false}); save(); toast('Added.');
   }
   else if(a==='hclaim') openClaim(id);
+  else if(a==='guideopen') guideOpen(false);
+  else if(a==='gdpreview') guideOpen(true);
+  else if(a==='gdshow'){ S.guideAt=Date.now(); save(); toast('Guide sent. Players see it within a few seconds.'); render(); }
   else if(a==='hsubmit'){ const code=($('#hc-code').value||'').trim(); (async()=>{ const r=await claimHunt(me.teamId,id,code); if(r.ok){ closeModal(); toast(r.msg); } else { const e=$('#hc-err'); if(e) e.textContent=r.msg; } })(); }
   else if(a==='hrand'){ hdSync(); hd.codes=genCodes(Math.max(S.teams.length,4)).join(', '); render(); }
   else if(a==='hrew'){ hdSync(); hd.type=v; render(); }
@@ -2845,6 +2884,144 @@ function revealCard(){
    <div class="small mut" style="margin-top:8px">Hear the sounds (phone volume up):</div><div class="row" style="flex-wrap:wrap;gap:6px;margin-top:4px">${REV_SOUNDS.map(x=>`<button class="sm" data-act="sndtest" data-v="${x[0]}">${x[1]}</button>`).join('')}</div>
    ${active?`<div class="row" style="margin-top:8px"><span class="chip ok">Live: slide ${r.step+1} of ${r.slides.length}</span><button class="sm bad" data-act="revend">End reveal</button></div>`:`<button class="pri" style="width:100%;margin-top:10px" data-act="revstart">Start the reveal for everyone</button>`}</div>`;
 }
+/* ================= PLAYER GUIDE ================= */
+/* Part 1: swipeable slides. Part 2: a tap-through tour on a practice copy of the app (never touches real game data), so it behaves the same before the game, mid-game, or when the owner previews it. The owner sends it with S.guideAt; each phone remembers the last one it opened. */
+var GD={open:false,phase:'slides',idx:0,step:0,preview:false,seg:'task',popup:null,tab:'hunt',code:'',codeOk:false,codeErr:''};
+function gSlides(){ return [
+ {i:'snow',c:'#6fd3ff',t:'Welcome to Task Hunt',x:'Your team earns points by finishing tasks and challenges around camp. The team with the most points at the end wins. Swipe to see how it works.',v:`<div class="gv"><span class="chip pts">Tasks</span><span class="chip pts">Challenges</span><span class="chip pts">Pings</span><span class="chip pts">Hunts</span><span class="chip ok">Bonuses</span></div>`},
+ {i:'camera',c:'#43d68a',t:'Tasks',x:'Tasks are things to do with your team, like a photo, a video, or something to show a judge. Tap Submit proof, add what it asks for, and send it. A judge checks it and your team gets the points.',v:`<div class="gv"><button class="pri sm" tabindex="-1">Submit proof</button><span class="chip ok">✓ +10 pts</span></div>`},
+ {i:'bolt',c:'#ffc857',t:'Challenges',x:'Challenges are bigger risks with bigger rewards. Each one lists how many attempts your team gets, and a failed attempt costs points. Your team can only have one challenge in line at a time.',v:`<div class="gv"><span class="chip">2 attempts</span><span class="chip neg">Fail: −5 pts</span><span class="chip ok">Win: +25 pts</span></div>`},
+ {i:'pin',c:'#ffc857',t:'Location pings',x:'A leader can drop a ping on the map. A yellow card appears at the top of Hunt with a countdown. Get your team inside the dashed circle and tap Claim reward. Only the first few teams get paid, so the sooner the better. Some pings are required, and missing one costs points.',v:`<svg viewBox="0 0 220 110" class="gsvg"><circle cx="110" cy="55" r="40" fill="#ffc85722" stroke="#ffc857" stroke-width="2" stroke-dasharray="6 5"/><circle cx="110" cy="55" r="9" fill="#ffc857"><animate attributeName="r" values="7;12;7" dur="1.6s" repeatCount="indefinite"/></circle><circle cx="52" cy="86" r="6" fill="#6fd3ff" stroke="#fff" stroke-width="2"/><text x="110" y="20" fill="#ffc857" font-size="12" font-weight="700" text-anchor="middle">1st · 2nd · 3rd get paid</text></svg>`},
+ {i:'search',c:'#ff9f43',t:'Leader hunts',x:'Sometimes a leader hides somewhere in camp. Their star shows on the Map and moves every 30 seconds. Find them, ask for the 4-digit code on their phone, and tap Enter code to score. Do not share the code with other teams.',v:`<div class="gv"><span style="font-size:34px;color:#ffc857">★</span><div style="font-size:30px;font-weight:900;letter-spacing:6px">4 7 1 9</div></div>`},
+ {i:'bolt',c:'#43d68a',t:'Bonuses and multipliers',x:'When your screen glows green, your team has a multiplier running. Points from tasks are multiplied for a short time, and bonuses can stack. Do your tasks while it is on. A multiplier never changes penalties.',v:`<div class="gv"><span class="chip ok" style="font-size:16px;padding:6px 12px">2× for 10 min</span></div>`},
+ {i:'lock',c:'#8ea6c2',t:'Tiers',x:'Some tasks start locked. Earn enough points as a team and the next tier opens up with more tasks and challenges.',v:`<div class="gv"><div class="bar-bg" style="width:80%"><div class="bar-fg" style="width:55%"></div></div></div>`},
+ {i:'alert',c:'#ff6b6b',t:'Need help?',x:'The red Need help button at the top tells the leaders right away. Keep Location turned on and set to Precise in your phone settings, or pings will not see you.',v:`<div class="gv"><button class="sosbtn" tabindex="-1" style="position:static">${ic('alert')} Need help</button></div>`},
+ {i:'flag',c:'#6fd3ff',t:'Ready for a quick tour?',x:'The next part is a practice run. You will tap through a pretend ping, a pretend leader hunt, a task and a challenge. Nothing you do counts for real.',last:true}
+];}
+function gTeamColor(){ const t=me&&me.teamId?team(me.teamId):(S.teams||[])[0]; return t?t.color:'#6fd3ff'; }
+function guideOpen(preview){
+  GD={open:true,phase:'slides',idx:0,step:0,preview:!!preview,seg:'task',popup:null,tab:'hunt',code:'',codeOk:false,codeErr:''};
+  if(!preview&&S.guideAt){ try{ localStorage.setItem('th_guide_seen',String(S.guideAt)); }catch(e){} }
+  document.getElementById('guide').classList.add('on'); gdRender();
+}
+function guideClose(){ GD.open=false; const g=document.getElementById('guide'); g.classList.remove('on'); g.innerHTML=''; if(dirty) render(); }
+function guideCheck(){
+  if(GD.open||!me||me.role!=='player'||!S.guideAt) return;
+  let seen=0; try{ seen=Number(localStorage.getItem('th_guide_seen')||0); }catch(e){}
+  if(S.guideAt<=seen) return;
+  if($('#modal').classList.contains('on')||document.getElementById('countdown')&&document.getElementById('countdown').style.display==='flex') return;
+  guideOpen(false);
+}
+function guideCard(){
+  return `<div class="card"><h3>${ic('flag')} Player guide</h3><div class="small mut">A swipe-through that explains tasks, challenges, pings, hunts and bonuses, then a tap-through practice tour. Nothing in it touches real scores.</div>
+   <div class="row" style="margin-top:8px;flex-wrap:wrap"><button class="pri grow" data-act="gdshow">Show to all players</button><button class="grow" data-act="gdpreview">Preview it myself</button></div>
+   ${S.guideAt?`<div class="small mut" style="margin-top:6px">Sent ${ago(S.guideAt)}. Players can open it again from How to play at the bottom of the Hunt tab.</div>`:''}</div>`;
+}
+function gBot(){
+  const n=gSlides().length, last=GD.idx===n-1;
+  return `<div class="gdots">${gSlides().map((x,i)=>`<i class="${i===GD.idx?'on':''}"></i>`).join('')}</div>
+   <div class="row"><button class="ghost grow" data-g="prev" ${GD.idx?'':'style="visibility:hidden"'}>Back</button>${last?`<button class="pri grow" data-g="tour">Show me around</button>`:`<button class="pri grow" data-g="next">Next</button>`}</div>
+   ${last?`<button class="ghost small" style="width:100%;margin-top:8px;color:var(--mut)" data-g="close">${GD.preview?'Close preview':"Skip, I'll explore myself"}</button>`:''}`;
+}
+function gdRender(){
+  const g=document.getElementById('guide'); if(!GD.open) return;
+  if(GD.phase==='slides'){
+    const sl=gSlides();
+    g.innerHTML=`<div class="gcol"><div class="gtop"><b>How to play</b><button class="ghost sm" data-g="close">${GD.preview?'Close preview':'Skip'}</button></div>
+     <div class="gslides" id="gsl">${sl.map(s=>`<section class="gsl"><div class="gico" style="background:${s.c}22;border-color:${s.c};color:${s.c}">${ic(s.i)}</div><h2>${s.t}</h2><p>${s.x}</p>${s.v||''}</section>`).join('')}</div>
+     <div class="gbot" id="gbot">${gBot()}</div></div>`;
+    const el=document.getElementById('gsl'); el.scrollLeft=GD.idx*el.clientWidth;
+    el.onscroll=()=>{ const i=Math.round(el.scrollLeft/Math.max(1,el.clientWidth)); if(i!==GD.idx){ GD.idx=i; document.getElementById('gbot').innerHTML=gBot(); } };
+  } else gtRender();
+}
+function gtSteps(){ return [
+ {sel:'#g-score',t:'Your team',x:'Your points and rank are always at the top. They update live as judges approve things.'},
+ {sel:'#g-nav',t:'Three tabs',x:'Hunt holds your tasks, challenges and alerts. Map shows where things are. Scores shows every team. A red dot on Hunt means something new just came in.'},
+ {sel:'#g-ping',t:'Ping alert',x:'When a leader sends a ping, a yellow card like this appears at the top of Hunt. It shows where to be, how long you have, and what each place pays. Walk, do not run.'},
+ {tab:'map',sel:'#g-map',t:'Find it on the Map',x:'The pulsing yellow spot is the ping. The dashed circle is the zone you must be inside. The blue dot is you. Walk until your dot is inside the circle.'},
+ {popup:'claim',sel:'#g-claimbtn',tap:true,t:'Claim your reward',x:'When you are inside the circle, this pops up. You can only claim a ping while you are in valid range, so walk closer if it does not show. Tap Claim reward before another team gets there.'},
+ {sel:'#g-hunt',t:'Leader hunt',x:'Sometimes a leader hides in camp and a card like this shows up. Their star on the Map moves every 30 seconds. When you find them, tap Enter code.'},
+ {popup:'code',sel:'#g-codebox',t:'Enter their code',x:'Ask the leader to show the 4-digit code on their phone. For this practice, type 0000 and tap Check code.',noAdv:true},
+ {sel:'#g-seg',t:'Tasks and Challenges',x:'Switch between them here. Tap Challenges to take a look.',tapSel:'#g-segc',onTap:()=>{ GD.seg='challenge'; }},
+ {seg:'challenge',sel:'#g-chalbtn',tap:true,t:'Starting a challenge',x:'Challenges can cost points if you fail, so read the attempts first. Tap Request challenge when your team is ready. Your team can only have one in line at a time.'},
+ {popup:'req',sel:'#g-reqbtn',tap:true,t:'Send the request',x:'Find the judge named on the card, then tap Send so they can run it with you.'},
+ {seg:'task',sel:'#g-taskbtn',tap:true,t:'Doing a task',x:'Back on Tasks, tap Submit proof when your team has done it.'},
+ {popup:'proof',sel:'#g-sendbtn',tap:true,t:'Send your proof',x:'Take the photo or video the task asks for, add a note if you want, and tap Send. A judge approves it and the points go to your team.'},
+ {sel:'#g-sos',t:'Need help?',x:'This red button alerts the leaders right away. Use it if you are lost, hurt or stuck. Next to it, the status bar shows your connection and GPS. Keep GPS on and set to Precise so pings can find you.'},
+ {end:true}
+];}
+function gtRender(){
+  const g=document.getElementById('guide'), st=gtSteps(), s=st[GD.step], tc=gTeamColor();
+  if(s.tab) GD.tab=s.tab; else if(!s.end) GD.tab='hunt';
+  if(s.seg) GD.seg=s.seg; GD.popup=s.popup||null;
+  const hdr=`<header class="top"><div><h1>Task Hunt</h1><small>Tahoe 2027 · <b>42:10</b></small></div><div class="hdrr"><button class="pill" tabindex="-1"><span class="dot" style="background:${tc}"></span>Practice · player ▾</button></div></header>
+   <div class="statusrow" id="g-sos"><button class="statusbar" tabindex="-1"><span class="sdot ok"></span>Connected<span class="sep"></span><span class="sdot ok"></span>GPS good<span class="grow"></span></button><button class="sosbtn" tabindex="-1">${ic('alert')} Need help</button></div>
+   <div class="banner info small" style="text-align:center"><b>Practice mode.</b> Nothing here counts for real.</div>`;
+  let body='';
+  if(GD.tab==='map'){
+    body=`<div class="banner info small">${ic('unlock')} Map is <b>unlocked</b>: you can see where every team is.</div>
+     <div id="g-map" class="card" style="padding:6px"><svg viewBox="0 0 300 210" style="width:100%;display:block;border-radius:10px;background:#16314f"><path d="M0 150 Q80 120 150 140 T300 110" stroke="#2c4d70" stroke-width="10" fill="none"/><path d="M60 0 L90 210" stroke="#2c4d70" stroke-width="6" fill="none"/><rect x="190" y="30" width="60" height="38" rx="6" fill="#20405f"/><rect x="30" y="40" width="46" height="30" rx="6" fill="#20405f"/><text x="220" y="53" fill="#8ea6c2" font-size="9" text-anchor="middle">Dining Hall</text><circle cx="215" cy="100" r="42" fill="#ffc85722" stroke="#ffc857" stroke-width="2.5" stroke-dasharray="7 5"/><circle cx="215" cy="100" r="11" fill="#ffc857"><animate attributeName="r" values="9;15;9" dur="1.5s" repeatCount="indefinite"/></circle><text x="215" y="104" fill="#06233a" font-size="12" font-weight="900" text-anchor="middle">1</text><circle cx="110" cy="160" r="7" fill="#6fd3ff" stroke="#fff" stroke-width="2.5"/><text x="110" y="182" fill="#fff" font-size="10" text-anchor="middle">You</text><text x="60" y="110" fill="#ffc857" font-size="22" text-anchor="middle">★</text><text x="60" y="126" fill="#ffc857" font-size="9" text-anchor="middle">Maya</text></svg></div>
+     <div class="small mut">Pulsing yellow spots are active pings, and the dashed circle is the zone you must be inside. A star is a leader you can hunt: it moves every 30 seconds.</div>`;
+  } else {
+    const card=(id,inner)=>`<div class="card" ${id?`id="${id}"`:''}>${inner}</div>`;
+    body=`<div class="card row sp" id="g-score"><div><div class="mut small">${esc((me&&me.teamId&&team(me.teamId)||{name:'Your team'}).name)}</div><div class="big">120 pts</div></div><div style="text-align:right"><div class="mut small">Rank</div><div class="big">#2</div></div></div>
+     <div class="banner ping" id="g-ping"><div class="row sp"><div><b><span class="nb">1</span> Be at the Dining Hall</b><div class="small">Get inside the dashed zone, then tap I'm here.</div></div><div class="big">4:30</div></div>
+      <div style="margin-top:6px"><span class="chip pts">1st +20</span><span class="chip pts">2nd +12</span><span class="chip pts">3rd +6</span></div>
+      <div class="row sp" style="margin-top:6px"><div class="small grow">Head <b>north-east</b>, about <b>60 yards</b> away.</div><button class="pri sm" tabindex="-1">I'm here</button></div></div>
+     <div class="banner ping" id="g-hunt"><div class="row sp"><div><b>${ic('search')} Find Maya</b><div class="small">Reward: 25 pts · next ping in 0:18</div></div><button class="pri sm" tabindex="-1">Enter code</button></div></div>
+     <div class="seg" id="g-seg"><button class="${GD.seg==='task'?'on':''}" tabindex="-1">Tasks</button><button class="${GD.seg==='challenge'?'on':''}" id="g-segc" tabindex="-1">Challenges</button></div>`;
+    if(GD.seg==='challenge') body+=`<div class="small mut">Challenges can cost points if you fail. Each one lists how many attempts your team gets, and every failed attempt costs points.</div>
+     <div class="card"><div class="row sp" style="align-items:flex-start"><div class="grow"><div><b>Human pyramid, 3 high</b></div><div class="small mut">Hold it for 5 seconds. A judge counts.</div><div style="margin-top:6px"><span class="chip pts">+25 pts</span><span class="chip">2 attempts</span><span class="chip neg">Fail −5</span></div><div class="row sp" style="margin-top:8px"><button class="pri sm" id="g-chalbtn" tabindex="-1">Request challenge</button></div></div></div></div>`;
+    else body+=`<div class="card"><div class="row sp" style="align-items:flex-start"><div class="grow"><div><b>Team photo at the lake</b></div><div class="small mut">Everyone in the shot, one silly pose.</div><div style="margin-top:6px"><span class="chip pts">+10 pts</span><span class="chip">${ic('camera')} Photo</span></div><div class="row sp" style="margin-top:8px"><button class="pri sm" id="g-taskbtn" tabindex="-1">Submit proof</button></div></div></div></div>`;
+  }
+  const nav=[['hunt','target','Hunt'],['map','map','Map'],['scores','trophy','Scores']];
+  let pop='';
+  if(GD.popup==='claim') pop=`<h3 style="margin:0 0 4px">${ic('pin')} You made it to the Dining Hall!</h3><div class="mut" style="margin-bottom:10px">Claim before another team does. You would be <b>1st</b>.</div><div class="banner mult" style="text-align:center"><div class="big">+20 pts</div></div><div class="row" style="margin-top:12px"><button class="ghost grow" tabindex="-1">Later</button><button class="ok grow" id="g-claimbtn" tabindex="-1">Claim reward</button></div>`;
+  if(GD.popup==='code') pop=`<h3 style="margin:0 0 4px">Found Maya?</h3><div class="mut small">Ask them to show the 4-digit code on their phone. Reward: 25 pts.</div><div id="g-codebox"><input id="g-code" inputmode="numeric" maxlength="4" autocomplete="off" value="${GD.code}" style="font-size:28px;text-align:center;letter-spacing:8px;margin-top:10px" placeholder="0000"><div id="g-err" class="small" style="color:${GD.codeOk?'var(--ok)':'var(--bad)'};margin-top:6px;min-height:18px">${GD.codeOk?'✓ That is the right code. You earned 25 pts (practice).':GD.codeErr}</div><div class="row" style="margin-top:10px"><button class="ghost grow" tabindex="-1">Cancel</button><button class="pri grow" id="g-codebtn" tabindex="-1">Check code</button></div></div>`;
+  if(GD.popup==='req') pop=`<h3 style="margin:0 0 4px">Human pyramid, 3 high</h3><div class="mut small" style="margin-bottom:8px">Proof: judge checks in person</div><div class="banner info small">This one is checked in person. Find the judge named on the card, then send the request so they can approve it.</div><div class="row" style="margin-top:10px"><button class="ghost grow" tabindex="-1">Cancel</button><button class="pri grow" id="g-reqbtn" tabindex="-1">Send</button></div>`;
+  if(GD.popup==='proof') pop=`<h3 style="margin:0 0 4px">Team photo at the lake</h3><div class="mut small" style="margin-bottom:8px">Proof: 1 photo</div><div class="small mut" style="margin-bottom:6px">0 of 1 added</div><div class="row" style="flex-wrap:wrap"><button tabindex="-1">${ic('camera')} Take photo</button><button tabindex="-1">${ic('folder')} Camera app / gallery</button></div><label>Note for the judge (optional)</label><textarea maxlength="140" tabindex="-1" placeholder="Anything the judge should know"></textarea><div class="row" style="margin-top:10px"><button class="ghost grow" tabindex="-1">Save for later</button><button class="pri grow" id="g-sendbtn" tabindex="-1">Send</button></div>`;
+  g.innerHTML=`<div class="gapp"><div class="gscroll" id="gscr">${hdr}${body}<div style="height:150px"></div></div>
+   <nav class="bar" id="g-nav"><div class="in">${nav.map(t=>`<button class="${t[0]===GD.tab?'on':''}" tabindex="-1"><b>${ic(t[1])}</b>${t[2]}${t[0]==='hunt'&&GD.tab!=='hunt'?'<span class="tabdot"></span>':''}</button>`).join('')}</div></nav></div>
+   ${pop?`<div id="gmodal" class="on"><div class="sheet">${pop}</div></div>`:''}
+   <div id="gspot"></div><div id="gtip"></div>`;
+  if(s.end){ document.getElementById('gspot').style.display='none'; document.getElementById('gtip').innerHTML=`<div class="gtipin" style="text-align:center"><div class="gico" style="margin:0 auto 8px;background:#43d68a22;border-color:#43d68a;color:#43d68a">${ic('check')}</div><h3 style="margin:0 0 4px">You are ready</h3><div class="small mut">Pings, hunts, tasks and challenges all live in the Hunt tab. You can open this again any time from How to play at the bottom of Hunt.</div><div class="row" style="margin-top:12px"><button class="ghost grow" data-g="restart">Watch again</button><button class="pri grow" data-g="close">${GD.preview?'Close preview':'Start playing'}</button></div></div>`; document.getElementById('gtip').className='mid'; return; }
+  const tip=document.getElementById('gtip'); tip.className='';
+  tip.innerHTML=`<div class="gtipin"><div class="row sp"><b>${s.t}</b><span class="small mut">${GD.step+1} of ${st.length-1}</span></div><div class="small" style="margin:6px 0 10px;line-height:1.4">${s.x}</div><div class="row"><button class="ghost sm" data-g="close">${GD.preview?'Close':'Skip tour'}</button><span class="grow"></span>${GD.step?`<button class="ghost sm" data-g="tprev">Back</button>`:''}<button class="pri sm" data-g="tnext">Next</button></div></div>`;
+  requestAnimationFrame(gtPlace);
+}
+function gtPlace(){
+  if(!GD.open||GD.phase!=='tour') return; const st=gtSteps(), s=st[GD.step]; if(s.end) return;
+  const t=document.querySelector(s.sel), spot=document.getElementById('gspot'), tip=document.getElementById('gtip'); if(!t||!spot||!tip) return;
+  const sc=document.getElementById('gscr'); if(sc&&!GD.popup&&s.sel!=='#g-nav'){ const r0=t.getBoundingClientRect(); const mid=sc.getBoundingClientRect(); sc.scrollTop+= (r0.top-mid.top)-90; }
+  const r=t.getBoundingClientRect(), pad=6, W=innerWidth, H=innerHeight;
+  spot.style.cssText=`display:block;left:${r.left-pad}px;top:${r.top-pad}px;width:${r.width+pad*2}px;height:${r.height+pad*2}px`;
+  const th=tip.offsetHeight, below=r.bottom+pad+12+th<H-8;
+  if(GD.popup){ tip.style.top='calc(env(safe-area-inset-top) + 12px)'; tip.style.bottom='auto'; return; }
+  tip.style.top=below?(r.bottom+pad+12)+'px':'auto'; tip.style.bottom=below?'auto':(H-r.top+pad+12)+'px';
+}
+function gdClick(e){
+  const b=e.target.closest('[data-g]'); const st=gtSteps(), s=GD.phase==='tour'?st[GD.step]:null;
+  if(!b){
+    if(!s||s.end) return;
+    const tgt=document.querySelector(s.tapSel||s.sel);
+    if(s.id==='x') return;
+    if(s.popup==='code'){ if(e.target.closest('#g-codebtn')){ const v=(document.getElementById('g-code')||{}).value||''; GD.code=v; if(v==='0000'){ GD.codeOk=true; GD.codeErr=''; } else { GD.codeOk=false; GD.codeErr=v?'That is not the code. For practice, type 0000.':'Type the 4-digit code first.'; } const er=document.getElementById('g-err'); if(er){ er.style.color=GD.codeOk?'var(--ok)':'var(--bad)'; er.textContent=GD.codeOk?'✓ That is the right code. You earned 25 pts (practice).':GD.codeErr; } } return; }
+    if(tgt&&tgt.contains(e.target)){ if(s.onTap) s.onTap(); gtGo(1); }
+    return;
+  }
+  const a=b.dataset.g;
+  if(a==='close') guideClose();
+  else if(a==='next'){ const el=document.getElementById('gsl'); el.scrollTo({left:(GD.idx+1)*el.clientWidth,behavior:'smooth'}); }
+  else if(a==='prev'){ const el=document.getElementById('gsl'); el.scrollTo({left:(GD.idx-1)*el.clientWidth,behavior:'smooth'}); }
+  else if(a==='tour'){ GD.phase='tour'; GD.step=0; GD.seg='task'; gdRender(); }
+  else if(a==='tnext') gtGo(1);
+  else if(a==='tprev') gtGo(-1);
+  else if(a==='restart'){ GD.step=0; GD.seg='task'; GD.code=''; GD.codeOk=false; GD.codeErr=''; gtRender(); }
+}
+function gtGo(d){ GD.step=Math.max(0,Math.min(gtSteps().length-1,GD.step+d)); if(gtSteps()[GD.step].popup==='code'&&d>0){ GD.code=''; GD.codeOk=false; GD.codeErr=''; } gtRender(); }
+addEventListener('resize',()=>{ if(GD.open&&GD.phase==='tour') gtPlace(); });
+document.addEventListener('click',e=>{ if(GD.open&&e.target.closest('#guide')) gdClick(e); });
+document.addEventListener('input',e=>{ if(e.target.id==='g-code'){ GD.code=e.target.value.replace(/\D/g,''); e.target.value=GD.code; } });
 /* ================= LEADER HUNTS ================= */
 const activeHunts=()=>S.gameOn?S.hunts.filter(h=>h.state==='live'):[];
 const hcode=h=>h.codes?h.codes[Math.min(h.ci||0,h.codes.length-1)]:'';
