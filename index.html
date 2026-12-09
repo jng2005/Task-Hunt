@@ -104,9 +104,8 @@ button.on:not(.pri){border-color:var(--accent);color:var(--accent)}
 #viewer{position:fixed;inset:0;z-index:96;display:none;flex-direction:column;background:rgba(0,0,0,.94)}
 #viewer.on{display:flex}
 #viewer .vb{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;color:#fff}
-#viewer .vs{flex:1;overflow:auto;display:flex;align-items:center;justify-content:center;-webkit-overflow-scrolling:touch;min-height:0}
-#viewer img{max-width:100%;max-height:100%;object-fit:contain}
-#viewer img.z{max-width:none;max-height:none;width:220%}
+#viewer .vs{flex:1;overflow:hidden;display:flex;align-items:center;justify-content:center;min-height:0;touch-action:none;position:relative}
+#viewer img{max-width:100%;max-height:100%;object-fit:contain;transform-origin:center center;will-change:transform;user-select:none;-webkit-user-select:none;-webkit-user-drag:none;pointer-events:auto}
 #viewer video{max-width:100%;max-height:100%}
 .mt{position:relative;width:48%}
 .thumbs.big .mt img,.thumbs.big .mt video{width:100%;height:auto;max-height:260px;display:block}
@@ -177,7 +176,11 @@ button.boostbar{position:sticky;top:6px;z-index:30;width:100%;display:flex;justi
 #fsstage svg.map{width:100%;height:100%;border-radius:0;border:0}
 .sosbtn{position:fixed;left:10px;bottom:78px;z-index:40;width:50px;height:50px;border-radius:50%;background:#c0392b;color:#fff;border:2px solid #fff;font-size:28px;font-weight:900;padding:0;line-height:1;box-shadow:0 4px 16px #0009}
 .nb{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;border-radius:50%;background:#ffb300;color:#1b1200;font-weight:900;font-size:13px;margin-right:4px}
+.banner.sos.compact{padding:8px 10px;margin-bottom:6px}
+.sostx{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .banner.brief{padding:8px 12px;cursor:pointer}
+.tabdot{position:absolute;top:2px;right:calc(50% - 22px);width:12px;height:12px;border-radius:50%;background:#ff3b30;border:2px solid #fff;box-shadow:0 0 0 0 #ff3b3088;animation:dotp 1.6s ease-in-out infinite}
+@keyframes dotp{50%{box-shadow:0 0 0 6px #ff3b3000}}
 .banner.brief .row{align-items:center;gap:8px}.banner.brief .big{font-size:18px}
 .banner.sos{background:#4a1111;border-color:#ff5a5a;position:sticky;top:0;z-index:31;animation:sosp 1.2s ease-in-out infinite}
 @keyframes sosp{0%,100%{box-shadow:0 0 0 0 #ff5a5a55}50%{box-shadow:0 0 16px 4px #ff5a5acc}}
@@ -1181,12 +1184,10 @@ function toast(msg,sn){
   const text=noEmoji(msg), now=Date.now();
   /* The same words never show twice within 6 seconds, and no more than 3 are on screen at once (the oldest goes first) */
   if(_toastSeen[text]&&now-_toastSeen[text]<6000) return; _toastSeen[text]=now;
-  const box=$('#toasts'); if(typeof sn==='string') snd(sn);
-  /* One alert at a time. A second one arriving while it is showing replaces it and adds "+1 more", so alerts never pile up over the header. */
-  const cur=box.lastElementChild;
-  if(cur){ const c=(+cur.dataset.n||1)+1; cur.dataset.n=c; cur.textContent=text+' (+'+(c-1)+' more)'; clearTimeout(cur._t); cur._t=setTimeout(()=>cur.remove(),5200); return; }
-  const el=document.createElement('div'); el.className='toast'; el.textContent=text; el.dataset.n=1;
-  box.appendChild(el); el._t=setTimeout(()=>el.remove(),5200);
+  const box=$('#toasts'); while(box.children.length>=3) box.firstChild.remove();
+  const el=document.createElement('div'); el.className='toast'; el.textContent=text;
+  box.appendChild(el); if(typeof sn==='string') snd(sn);
+  setTimeout(()=>el.remove(),5200);
 }
 const toasted=new Set();
 function toastNew(){
@@ -1277,7 +1278,7 @@ function fsFill(){
   const a=fsAspect(); let w=Math.min(MW,MH*a), h=w/a; if(h>MH){ h=MH; w=h*a; }
   const n=Date.now(), mine=me&&S.locs[me.key], live=S.pings.filter(p=>p.deadline>n), pts=live.map(p=>spotOf(p)).filter(q=>q&&q.x!=null);
   const c=mine?{x:mine.x,y:mine.y}:pts.length?{x:pts.reduce((t,q)=>t+q.x,0)/pts.length,y:pts.reduce((t,q)=>t+q.y,0)/pts.length}:{x:MW/2,y:MH/2};
-  fsVB=[c.x-w/2,c.y-h/2,w,h]; fsClamp(); }
+  fsVB=[MW-w,c.y-h/2,w,h]; fsClamp(); }   /* opens on the right side of camp, where most of the game happens */
 function openFs(){ fsOpen=true; $('#fsmap').classList.add('on'); fsFill(); fsDraw(); }
 function closeFs(){ fsOpen=false; $('#fsmap').classList.remove('on'); }
 function fsClamp(){ const w=fsVB[2], h=fsVB[3]; fsVB[0]=Math.max(0,Math.min(MW-w,fsVB[0])); fsVB[1]=Math.max(0,Math.min(MH-h,fsVB[1])); }
@@ -1437,7 +1438,7 @@ function render(){
   if(me.role==='player'){ body = tab==='hunt'?huntView(): tab==='map'?playerMap(): scoresView(); }
   if(me.role==='judge'){ body = tab==='queue'?queueView('task'): tab==='chal'?queueView('chal'): scoresView(); }
   if(me.role==='leader'){ body = tab==='map'?leaderMap(): tab==='pings'?pingsView(): tab==='hunts'?huntsView(): tab==='boosts'?boostsView(): tab==='tasks'?tasksView(): tab==='people'&&me.owner?peopleView(): scoresView(); }
-  const t=me.teamId?team(me.teamId):null;
+  const t=me.teamId?team(me.teamId):null, unseen=unseenCards();
   const html=`<header class="top"><div><h1>Task Hunt</h1><small>Tahoe 2027 · <b id="gclock">${clockText()}</b></small></div>
     <div class="hdrr">${me.owner?'<button class="pill" data-act="anno" aria-label="Announce">'+ic('megaphone')+'</button>':''}<button class="pill" data-act="switch">${t?`<span class="dot" style="background:${t.color}"></span>${esc(t.short)} · `:''}${esc(me.role)} · ${esc(me.name)} ▾</button></div></header>
     ${statusBar()}
@@ -1446,7 +1447,7 @@ function render(){
     ${(!S.gameOn&&S.game.state!=='running')?`<div class="banner info"><b>${S.game.state==='idle'||S.game.state==='starting'?'Task Hunt has not started yet.':S.game.state==='ended'?'Time is up. Task Hunt is over.':'Task Hunt is paused.'}</b> <span class="mut">${S.game.state==='ended'?'Judges can still finish reviewing proof.':'Submissions and location sharing are off until the game is running.'}</span></div>`:''}
     ${me.role==='player'?helpStatusBar():''}${me.role==='leader'?helpBar():''}
     ${me.role==='player'?boostBar():''}${body}
-    <nav class="bar"><div class="in">${tabs.map(t=>`<button class="${t[0]===tab?'on':''}" data-act="tab" data-v="${t[0]}"><b>${ic(t[1])}</b>${t[2]}${(t[0]==='queue'||t[0]==='chal')&&pendingOf(t[0])?`<span class="badge">${pendingOf(t[0])}</span>`:''}</button>`).join('')}</div></nav>
+    <nav class="bar"><div class="in">${tabs.map(t=>`<button class="${t[0]===tab?'on':''}" data-act="tab" data-v="${t[0]}"><b>${ic(t[1])}</b>${t[2]}${(t[0]==='queue'||t[0]==='chal')&&pendingOf(t[0])?`<span class="badge">${pendingOf(t[0])}</span>`:''}${t[0]==='hunt'&&unseen?'<span class="tabdot" aria-label="New ping or hunt"></span>':''}</button>`).join('')}</div></nav>
     ${DEMO?`<div class="demo"><button class="pill" data-act="demo">⚙ Demo tools</button></div>`:''}`;
   // Skip the redraw when nothing visible changed (GPS pings re-save constantly). Rebuilding the page restarts videos and makes the screen flash.
   const norm=html.replace(/<b id="gclock">[^<]*<\/b>/,''), sig=(me&&me.key)+'|'+tab;
@@ -1578,7 +1579,8 @@ function freshDone(){
   S.hunts.forEach(x=>{ const c=x.claims&&x.claims[me.teamId]; if(c&&n-c<DONE_MS) out.push(x.id); });
   return out.join();
 }
-let cardOpen=new Set();
+let cardOpen=new Set(), cardSeen=new Set();
+function unseenCards(){ if(!me||me.role!=='player') return 0; const n=Date.now(); const ids=[...activePings(me.teamId).filter(p=>!(p.checkins&&p.checkins[me.teamId])).map(p=>'p'+p.id),...activeHunts().filter(h=>!(h.claims&&h.claims[me.teamId])).map(h=>'h'+h.id)]; if(tab==='hunt') ids.forEach(i=>cardSeen.add(i)); return ids.filter(i=>!cardSeen.has(i)).length; }
 function pingNum(p){ const n=Date.now(); const L=S.pings.filter(x=>x.deadline>n).sort((a,b)=>a.deadline-b.deadline); const seen={}; let i=0, r=0; L.forEach(x=>{ if(seen[x.spot]==null){ seen[x.spot]=++i; } if(x.id===p.id) r=seen[x.spot]; }); return r; }
 function bannerHtml(){
   let h=''; const n=Date.now(), cards=[];
@@ -1892,9 +1894,33 @@ function openViewer(sid,i){
   document.querySelectorAll('#app video').forEach(v=>{ try{ v.pause(); }catch(e){} });
   const m=sub.media[i], n=sub.media.length, v=$('#viewer');
   v.innerHTML=`<div class="vb"><span>${esc(team(sub.teamId).short)} · ${esc(sub.player)}${n>1?` · ${i+1} of ${n}`:''}</span><span class="row">${n>1?`<button class="pill" data-act="vnav" data-v="-1" aria-label="Previous">‹</button><button class="pill" data-act="vnav" data-v="1" aria-label="Next">›</button>`:''}<button class="pill" data-act="vclose">Close</button></span></div>
-   <div class="vs">${m.kind==='video'?`<video src="${mediaSrc(m)}" controls autoplay playsinline></video>`:`<img src="${mediaSrc(m)}" alt="proof" data-act="vzoom">`}</div>${m.kind==='video'?'':'<div class="small mut" style="text-align:center;padding:8px">Tap the photo to zoom in or out</div>'}`;
+   <div class="vs">${m.kind==='video'?`<video src="${mediaSrc(m)}" controls autoplay playsinline></video>`:`<img src="${mediaSrc(m)}" alt="proof" draggable="false">`}</div>${m.kind==='video'?'':'<div class="row" style="justify-content:center;gap:8px;padding:8px 8px calc(8px + env(safe-area-inset-bottom))"><button class="pill" data-act="vz" data-v="out" aria-label="Zoom out">－</button><span class="small mut">Double-tap or pinch to zoom · drag to move · swipe to switch</span><button class="pill" data-act="vz" data-v="in" aria-label="Zoom in">＋</button></div>'}`;
+  vzReset();
   v.classList.add('on');
 }
+/* Photo viewer gestures: pinch, double-tap (zooms in on the spot you tapped), drag to move when zoomed, swipe sideways to switch photos when not zoomed. */
+const VZ={sc:1,tx:0,ty:0,ptr:new Map(),d0:0,s0:1,lastTap:0,lx:0,ly:0,sx:0,sy:0,moved:false};
+function vzImg(){ return document.querySelector('#viewer .vs img'); }
+function vzApply(smooth){ const im=vzImg(); if(!im) return; const st=im.parentElement.getBoundingClientRect(), w=im.offsetWidth*VZ.sc, h=im.offsetHeight*VZ.sc;
+  const mx=Math.max(0,(w-st.width)/2), my=Math.max(0,(h-st.height)/2); VZ.tx=Math.max(-mx,Math.min(mx,VZ.tx)); VZ.ty=Math.max(-my,Math.min(my,VZ.ty));
+  im.style.transition=smooth?'transform .2s ease-out':'none'; im.style.transform=`translate(${VZ.tx}px,${VZ.ty}px) scale(${VZ.sc})`; }
+function vzReset(){ VZ.sc=1; VZ.tx=0; VZ.ty=0; VZ.ptr.clear(); const im=vzImg(); if(im){ im.style.transform=''; } }
+function vzZoomAt(ns,cx,cy,smooth){ ns=Math.max(1,Math.min(6,ns)); const r=vzImg().parentElement.getBoundingClientRect(), x=cx-(r.left+r.width/2), y=cy-(r.top+r.height/2), q=ns/VZ.sc;
+  VZ.tx=x-(x-VZ.tx)*q; VZ.ty=y-(y-VZ.ty)*q; VZ.sc=ns; if(ns===1){ VZ.tx=0; VZ.ty=0; } vzApply(smooth); }
+function vzStep(f){ const im=vzImg(); if(!im) return; const r=im.parentElement.getBoundingClientRect(); vzZoomAt(VZ.sc*f,r.left+r.width/2,r.top+r.height/2,true); }
+document.addEventListener('pointerdown',e=>{ const im=e.target.closest&&e.target.closest('#viewer .vs img'); if(!im) return; e.preventDefault(); try{ im.parentElement.setPointerCapture(e.pointerId); }catch(x){}
+  VZ.ptr.set(e.pointerId,{x:e.clientX,y:e.clientY}); VZ.moved=false;
+  if(VZ.ptr.size===1){ VZ.lx=VZ.sx=e.clientX; VZ.ly=VZ.sy=e.clientY; } else if(VZ.ptr.size===2){ const [a,b]=[...VZ.ptr.values()]; VZ.d0=Math.hypot(a.x-b.x,a.y-b.y)||1; VZ.s0=VZ.sc; } });
+document.addEventListener('pointermove',e=>{ if(!VZ.ptr.has(e.pointerId)||!vzImg()) return; VZ.ptr.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(VZ.ptr.size===2){ const [a,b]=[...VZ.ptr.values()]; VZ.moved=true; vzZoomAt(VZ.s0*Math.hypot(a.x-b.x,a.y-b.y)/VZ.d0,(a.x+b.x)/2,(a.y+b.y)/2,false); }
+  else if(VZ.ptr.size===1){ const dx=e.clientX-VZ.lx, dy=e.clientY-VZ.ly; if(Math.hypot(e.clientX-VZ.sx,e.clientY-VZ.sy)>8) VZ.moved=true; VZ.lx=e.clientX; VZ.ly=e.clientY; if(VZ.sc>1){ VZ.tx+=dx; VZ.ty+=dy; vzApply(false); } } });
+function vzUp(e){ if(!VZ.ptr.has(e.pointerId)) return; const was=VZ.ptr.size; VZ.ptr.delete(e.pointerId); if(!vzImg()) return;
+  if(was===2){ if(VZ.sc<1.05) vzZoomAt(1,0,0,true); VZ.lx=e.clientX; VZ.ly=e.clientY; VZ.sx=e.clientX; VZ.sy=e.clientY; VZ.moved=true; return; }
+  if(was!==1) return; const dx=e.clientX-VZ.sx, dy=e.clientY-VZ.sy;
+  if(!VZ.moved){ const now=Date.now(); if(now-VZ.lastTap<320){ VZ.lastTap=0; vzZoomAt(VZ.sc>1.2?1:3,e.clientX,e.clientY,true); } else VZ.lastTap=now; return; }
+  if(VZ.sc<=1.02&&Math.abs(dx)>70&&Math.abs(dx)>Math.abs(dy)*1.5&&vw){ const sub=S.subs.find(x=>x.id===vw.sid); if(sub&&sub.media&&sub.media.length>1) openViewer(vw.sid,(vw.i+(dx<0?1:-1)+sub.media.length)%sub.media.length); } }
+document.addEventListener('pointerup',vzUp); document.addEventListener('pointercancel',vzUp);
+document.addEventListener('wheel',e=>{ const im=e.target.closest&&e.target.closest('#viewer .vs'); if(!im||!vzImg()) return; e.preventDefault(); vzZoomAt(VZ.sc*(e.deltaY<0?1.2:1/1.2),e.clientX,e.clientY,false); },{passive:false});
 function closeViewer(){ const v=$('#viewer'); if(v){ v.classList.remove('on'); v.innerHTML=''; } vw=null; if(dirty) render(); }
 let mbd={team:'',pts:'5',why:''};
 document.addEventListener('input',e=>{ const i=e.target&&e.target.id; if(i==='mb-pts') mbd.pts=e.target.value; else if(i==='mb-why') mbd.why=e.target.value; });
@@ -2239,7 +2265,7 @@ document.addEventListener('click',e=>{
   else if(a==='seg'){ seg=v; render(); }
   else if(a==='mview') openViewer(el.dataset.sid,+el.dataset.i);
   else if(a==='vclose') closeViewer();
-  else if(a==='vzoom'){ el.classList.toggle('z'); }
+  else if(a==='vz'){ vzStep(v==='in'?1.8:1/1.8); }
   else if(a==='vnav'&&vw){ const sub=S.subs.find(x=>x.id===vw.sid); if(sub){ const n=sub.media.length; openViewer(vw.sid,(vw.i+ +v+n)%n); } }
   else if(a==='hidecomp'){ hideComp=!hideComp; try{ localStorage.setItem('th_hidecomp2',hideComp?'1':'0'); }catch(e){} render(); }
   else if(a==='jrole'){ joinRole=v; render(); }
@@ -2672,9 +2698,8 @@ function helpStatusBar(){
    <div style="margin-top:6px"><button class="sm" data-act="helpdone" data-id="${h.id}">I'm OK now</button></div></div>`;
 }
 function helpBar(){
-  return openHelp().map(h=>`<div class="banner sos"><div class="row sp"><b>🆘 ${esc(h.name)} (${esc(team(h.teamId).short)}) needs help</b><span class="small">${ago(h.ts)}</span></div>
-   <div class="small">${esc(h.near)}${h.acc?' · GPS ±'+Math.round(h.acc)+' m':''}. Their spot is flashing red on the Map tab.</div>
-   <div class="row" style="margin-top:8px">${h.status==='ack'?`<span class="chip ok">${esc(h.ackBy)} is on the way</span>`:`<button class="pri grow" data-act="helpack" data-id="${h.id}">I'm on my way</button>`}<button class="grow" data-act="helpdone" data-id="${h.id}">Resolved</button></div></div>`).join('');
+  return openHelp().map(h=>`<div class="banner sos compact"><div class="sostx"><b>🆘 ${esc(h.name)} (${esc(team(h.teamId).short)})</b> <span class="small">${ago(h.ts)} · ${esc(h.near)}${h.acc?' · ±'+Math.round(h.acc)+' m':''}</span></div>
+   <div class="row" style="gap:8px;margin-top:6px">${h.status==='ack'?`<span class="chip ok grow" style="justify-content:center">${esc(h.ackBy)} is on the way</span>`:`<button class="pri sm grow" data-act="helpack" data-id="${h.id}">I'm on my way</button>`}<button class="sm grow" data-act="helpdone" data-id="${h.id}">Resolved</button></div></div>`).join('');
 }
 
 /* ================= CALIBRATION ================= */
