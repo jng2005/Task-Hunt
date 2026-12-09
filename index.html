@@ -661,6 +661,7 @@ function recsOf(s){
   Object.keys(s.locs||{}).forEach(k=>put('locs',k,s.locs[k]));
   Object.keys(s.leaders||{}).forEach(k=>put('leaders',k,s.leaders[k]));
   Object.keys(s.pres||{}).forEach(k=>put('pres',k,s.pres[k]));
+  Object.keys(s.calib||{}).forEach(k=>put('calib',k,s.calib[k]));   /* map calibration points: shared with every phone, so check-in distances agree */
   (s.help||[]).forEach(h=>put('help',h.id,h));
   (s.msgs||[]).forEach(x=>{ const d=Object.assign({},x); delete d.ack; put('msgs',x.id,d);
     Object.keys(x.ack||{}).forEach(k=>put('acks',x.id+':'+k,{msgId:x.id,key:k,ts:x.ack[k]})); });
@@ -704,6 +705,7 @@ function applyRec(c,id,d,del){
     case 'claims': { const h=S.hunts.find(x=>x.id===(d?d.huntId:id.split(':')[0])); if(!h) break; h.claims=h.claims||{}; if(del) delete h.claims[id.split(':')[1]]; else h.claims[d.teamId]=d.ts; } break;
     case 'huntPos': if(d) S.huntPos[id]=d; else delete S.huntPos[id]; break;
     case 'pres': if(d) S.pres[id]=d; else delete S.pres[id]; break;
+    case 'calib': if(d) S.calib[id]=d; else delete S.calib[id]; fitKey=''; break;
     case 'bonus': if(d) d.id=id; arrUp(S.bonus,id,d,bonusId,(a,b)=>a.ts-b.ts); break;
     case 'feed': case 'sfeed': if(d){ if(!S.feed.some(f=>f.id===id)) S.feed.push(d); S.feed.sort((a,b)=>b.ts-a.ts); if(S.feed.length>60) S.feed.length=60; } break;
     case 'locs': if(d) S.locs[id]=d; else delete S.locs[id]; break;
@@ -818,6 +820,10 @@ const Sync = {
       let cur=this.lastV>0?Math.max(0,this.lastV-200):0, rows=[], page;
       for(;;){ page=await this.ad.pull(cur,1000); rows=rows.concat(page); if(page.length<1000) break; cur=page[page.length-1].v; }
       const hasGame=rows.some(r=>!r.deleted&&(r.coll==='teams'||r.coll==='tasks'));
+      if(this.adopted&&me&&rawNow()-(this.chkAt||0)>45000){        /* has the server been wiped under us? then sign out cleanly instead of showing a stale game */
+        this.chkAt=rawNow();
+        try{ const c=await this.ad.query('select=id&coll=eq.settings&limit=1'); if(Array.isArray(c)&&!c.length&&[...this.synced.keys()].some(k=>k.startsWith('settings|'))){ this.pulling=false; serverWasReset(); return; } }catch(e){}
+      }
       if(!this.adopted){
         if(hasGame){ S=blankS(S); this.synced=new Map(); this.srv=new Map(); this.adopted=true; this.fullAdopt=true; }
         else if(me&&me.owner){ this.adopted=true; this.synced=new Map(); this.state='ready'; this.store(); rows=[]; freshRun(); }
@@ -2933,6 +2939,13 @@ function peopleView(){
 function freshRun(){
   const f=S; f.game={state:'idle'}; f.gameOn=false; f.subs=[]; f.pings=[]; f.bonus=[]; f.feed=[]; f.help=[]; f.hunts=[]; f.huntPos={}; f.locs={}; f.msgs=[]; f.pres={};
   f.mult={global:null,teams:{}}; f.tierTeam={}; f.tierAt={}; f.reveal=null; f.frozen=null; f.freeze=false; f.leaders={}; if(me) f.leaders[me.key]={key:me.key,name:me.name,owner:!!me.owner,ts:Date.now()}; norm(S); persistLocal();
+}
+/* The server was emptied (a new-game reset). Sign this phone out; joining again starts clean. */
+function serverWasReset(){
+  closeModal&&closeModal(); Sync.reset(); me=null;
+  try{ sessionStorage.removeItem('th_me'); localStorage.removeItem('th_me_backup'); }catch(x){}
+  if(!(me&&me.owner)){ S=blankS(S); }
+  render(); toast('This game was reset. Join again to start fresh.');
 }
 function ownerSummary(){
   if(!me.owner) return '';
