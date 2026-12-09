@@ -1858,7 +1858,7 @@ document.addEventListener('change',e=>{ if(e.target&&e.target.id==='mb-team') mb
 function backendCard(){
   if(!BACKEND||!me||!me.owner) return '';
   const up=Sync.healthy(), n=Sync.pendingCount();
-  return `<div class="card"><div class="row sp"><div><b>Game server</b><div class="small" style="${up?'color:var(--mut)':'color:var(--warn)'}">${up?'Connected':'Not reachable right now'}${n?` · ${n} change${n>1?'s':''} waiting to send`:''}</div></div><button class="sm" data-act="bcheck">Run check</button></div></div>`;
+  return `<div class="card"><div class="row sp"><div><b>Game server</b><div class="small" style="${up?'color:var(--mut)':'color:var(--warn)'}">${up?'Connected':'Not reachable right now'}${n?` · ${n} change${n>1?'s':''} waiting to send`:''}</div></div><button class="sm" data-act="bcheck">Run check</button></div><div class="row sp" style="margin-top:10px"><div class="small mut">Start over: empties scores, feed, teams' progress and everyone's sign-in.</div><button class="sm bad" data-act="rgask">Reset whole game</button></div></div>`;
 }
 async function runBackendCheck(){
   const rows=[], add=(ok,t,d)=>rows.push({ok,t,d});
@@ -2216,6 +2216,9 @@ document.addEventListener('click',e=>{
     if(r==='owner') enterLeader('Josh',true); else if(r==='leader') enterLeader('Maya',false); else setMe(r==='player'?{role:'player',name:'Sam',teamId:'t1',key:'p_demo'}:{role:'judge',name:'Jordan',key:'j_demo'}); lastToast=Date.now(); }
   else if(a==='mclose') closeModal();
   else if(a==='bcheck') runBackendCheck();
+  else if(a==='rgask'){ openModal(`<h3 style="margin:0 0 8px">Reset the whole game?</h3><div class="small">This deletes all scores, the live feed, claims, check-ins and every player, leader and judge sign-in. Phones will sign themselves out within about a minute. Sign-in codes stay the same. This cannot be undone.</div><label>Type RESET to confirm</label><input id="rg-t" autocomplete="off"><div class="row" style="margin-top:12px"><button class="grow" data-act="mclose">Cancel</button><button class="bad grow" data-act="rgdo">Reset everything</button></div>`); }
+  else if(a==='rgdo'){ if((($('#rg-t')||{}).value||'').trim().toUpperCase()!=='RESET'){ toast('Type RESET first'); return; }
+    (async()=>{ try{ const r=await Sync.ad.rpc('reset_game'); if(!r||!r.ok) throw new Error('refused'); serverWasReset(true); }catch(e){ toast('Reset failed. Run update_reset.sql in Supabase first.'); } })(); }
   else if(a==='status') openStatus();
   else if(a==='install') openInstall();
   else if(a==='instx'){ try{ localStorage.setItem('th_inst_dismiss','1'); }catch(e){} render(); }
@@ -2941,11 +2944,11 @@ function freshRun(){
   f.mult={global:null,teams:{}}; f.tierTeam={}; f.tierAt={}; f.reveal=null; f.frozen=null; f.freeze=false; f.leaders={}; if(me) f.leaders[me.key]={key:me.key,name:me.name,owner:!!me.owner,ts:Date.now()}; norm(S); persistLocal();
 }
 /* The server was emptied (a new-game reset). Sign this phone out; joining again starts clean. */
-function serverWasReset(){
+function serverWasReset(mine){
   closeModal&&closeModal(); Sync.reset(); me=null;
   try{ sessionStorage.removeItem('th_me'); localStorage.removeItem('th_me_backup'); }catch(x){}
   if(!(me&&me.owner)){ S=blankS(S); }
-  render(); toast('This game was reset. Join again to start fresh.');
+  render(); toast(mine?'Game reset. Join again to start a fresh game.':'This game was reset. Join again to start fresh.');
 }
 function ownerSummary(){
   if(!me.owner) return '';
