@@ -344,3 +344,10 @@ begin
 end $$;
 revoke all on function public.reset_game() from public, anon;
 grant execute on function public.reset_game() to authenticated;
+create or replace function public.join_info() returns jsonb language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'needs_code', coalesce((select value <> '' from public.secrets where name = 'player_code'), false),
+    'teams', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'name', data->>'name') order by coalesce((data->>'_i')::int, 99), id)
+                       from public.records where coll = 'teams' and not deleted), '[]'::jsonb))
+$$;
+grant execute on function public.join_info() to anon, authenticated;

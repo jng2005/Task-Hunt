@@ -1477,6 +1477,10 @@ document.addEventListener('pointerdown',()=>{ pressing=Date.now(); },true);
 document.addEventListener('focusout',()=>{ setTimeout(()=>{ if(dirty && !isEditing() && Date.now()-pressing>700) render(); },150); });
 
 let joinRole='player', badTries=0, joinLock=0;
+let joinTeam='';
+/* While someone is on the Join page, keep the team list in step with the server so renamed teams show up without a reload. The name they typed is never touched. */
+setInterval(async()=>{ if(!BACKEND||me||!Sync.ad||document.hidden) return; try{ const i=await Sync.ad.rpc('join_info'); if(!i) return; const old=JSON.stringify((Sync.info||{}).teams||[]); Sync.info=Object.assign(Sync.info||{},i);
+  const sel=document.getElementById('j-team'); if(sel&&i.teams&&i.teams.length&&JSON.stringify(i.teams)!==old){ const cur=sel.value; sel.innerHTML=i.teams.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join(''); if(i.teams.some(t=>t.id===cur)) sel.value=cur; } }catch(e){} },8000);
 function joinView(){
   const bk=backup();
   return `<header class="top"><div><h1>Task Hunt</h1><small>Tahoe 2027${DEMO?' · demo':''}</small></div></header>
@@ -1484,7 +1488,7 @@ function joinView(){
   <div class="card"><h3>Join the hunt</h3>
    <div class="seg">${['player','leader','judge'].map(r=>`<button class="${joinRole===r?'on':''}" data-act="jrole" data-v="${r}">${r[0].toUpperCase()+r.slice(1)}</button>`).join('')}</div>
    <label>Your name</label><input id="j-name" maxlength="20" placeholder="First name">
-   ${joinRole==='player'?`<label>Team</label><select id="j-team">${S.teams.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select>${BACKEND&&Sync.info&&Sync.info.needs_code?`<label>Game code</label><input id="j-code" autocomplete="off" placeholder="Code from your leader">`:''}`
+   ${joinRole==='player'?`<label>Team</label><select id="j-team">${((BACKEND&&Sync.info&&Sync.info.teams&&Sync.info.teams.length)?Sync.info.teams:S.teams).map(t=>`<option value="${t.id}" ${joinTeam===t.id?'selected':''}>${esc(t.name)}</option>`).join('')}</select>${BACKEND&&Sync.info&&Sync.info.needs_code?`<label>Game code</label><input id="j-code" autocomplete="off" placeholder="Code from your leader">`:''}`
      :`<label>Access code</label><input id="j-pin" inputmode="text" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" placeholder="Code from Josh">`}
    <div id="j-err" class="small" style="color:var(--bad);margin-top:6px"></div>
    <button class="pri" style="width:100%;margin-top:10px" data-act="join">Join</button>
@@ -2471,6 +2475,7 @@ document.addEventListener('input',e=>{ if(e.target.id==='gm-dur'){ gmDur=+e.targ
 document.addEventListener('change',e=>{
   const el=e.target;
   if(el.id&&el.id.startsWith('hn-')) hdSync();
+  if(el.id==='j-team') joinTeam=el.value;
   if(el.id==='alerts-on'){ try{ localStorage.setItem('th_alerts',el.checked?'1':'0'); }catch(x){} }
   if(el.id&&el.id.startsWith('tn-')){ const t=S.teams.find(x=>x.id===el.id.slice(3)); const v=el.value.trim().slice(0,20); if(t&&v){ t.name=v; t.short=v; save(); } }
   else if(el.id==='imp-file'){ const f=el.files[0]; if(f){ const rd=new FileReader(); rd.onload=()=>{ imp.text=String(rd.result||''); imp.res=parseTasks(imp.text); render(); }; rd.readAsText(f); } }
