@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#16232b">
 <meta name="mobile-web-app-capable" content="yes">
@@ -391,7 +391,8 @@ button.boostbar{background:linear-gradient(180deg,#2c5a46,#244a39);border-width:
 
 /* ---- smoothness + cleanup ---- */
 body{background:linear-gradient(180deg,#22404c 0,#16232b 380px,#121c23 100%) no-repeat,#121c23}
-html{-webkit-tap-highlight-color:transparent;overscroll-behavior-y:none;scroll-behavior:smooth}
+html{-webkit-tap-highlight-color:transparent;overscroll-behavior-y:none;scroll-behavior:smooth;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+nav.bar button{min-width:0}
 button,input,select,textarea,label,.card[data-act],[data-act]{touch-action:manipulation}
 nav.bar{transform:translateZ(0);will-change:transform}
 .card,.banner,.tiergate{transition:opacity .25s ease,transform .25s ease,box-shadow .2s ease}
