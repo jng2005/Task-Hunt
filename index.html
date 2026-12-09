@@ -2001,10 +2001,18 @@ function tasksView(){
 }
 
 /* ================= ACTIONS ================= */
-function shrink(file){
-  return new Promise(res=>{ const r=new FileReader();
-    r.onload=()=>{ const im=new Image(); im.onload=()=>{ const k=Math.min(1,420/Math.max(im.width,im.height)); const c=document.createElement('canvas'); c.width=im.width*k; c.height=im.height*k; c.getContext('2d').drawImage(im,0,0,c.width,c.height); res({kind:'image',src:c.toDataURL('image/jpeg',.6)}); }; im.onerror=()=>res(null); im.src=r.result; };
-    r.onerror=()=>res(null); r.readAsDataURL(file); });
+async function shrink(file){
+  /* Phone photos are 8 to 50 megapixels. Decode straight from the file (no giant base64 string), draw it small, then let the browser free it. */
+  let bmp=null, url=null;
+  try{
+    await new Promise(r=>setTimeout(r,30));                       // let the "preparing" message paint before the heavy part
+    if(self.createImageBitmap){ try{ bmp=await createImageBitmap(file); }catch(e){ bmp=null; } }
+    if(!bmp){ url=URL.createObjectURL(file); const im=new Image(); im.src=url; await im.decode(); bmp=im; }
+    const w=bmp.width, h=bmp.height, k=Math.min(1,420/Math.max(w,h)), c=document.createElement('canvas'); c.width=Math.max(1,Math.round(w*k)); c.height=Math.max(1,Math.round(h*k));
+    c.getContext('2d').drawImage(bmp,0,0,c.width,c.height); if(bmp.close) bmp.close();
+    return {kind:'image',src:c.toDataURL('image/jpeg',.6)};
+  }catch(e){ return null; }
+  finally{ if(url) URL.revokeObjectURL(url); }
 }
 function openModal(html){ $('#sheet').innerHTML=html; $('#modal').classList.add('on'); }
 function closeModal(){ stopStream(); camState=null; sos=null; $('#modal').classList.remove('on'); if(dirty) render(); }
@@ -2149,7 +2157,7 @@ async function addFiles(files){
   const t=task(draft.taskId);
   for(const f of files){
     if(f.type.startsWith('video/')){ if(t.kind==='photo') continue; draft.items.push({kind:'video',blob:f,type:f.type}); }
-    else { if(t.kind==='video') continue; const m=await shrink(f); if(m) draft.items.push(m); }
+    else { if(t.kind==='video') continue; toast('Preparing photo…'); const m=await shrink(f); if(m) draft.items.push(m); else toast('That photo could not be read. Try another.'); }
   }
   persistDraft(); renderSubmit();
 }
@@ -2470,7 +2478,7 @@ document.addEventListener('change',e=>{
   else if(el.id==='share') toggleShare(el.checked);
   else if(el.id==='mapvis'){ S.mapVisible=el.checked; ev(el.checked?'🔓 Map unlocked: you can see other teams':'🔒 Map locked',['player']); save(); }
   else if(el.id==='freeze'){ S.freeze=el.checked; S.frozen=el.checked?Object.fromEntries(S.teams.map(t=>[t.id,scoreOf(t.id).total])):null; ev(el.checked?'❄ Scoreboard frozen':'Scoreboard unfrozen',['all']); save(); }
-  else if(el.id&&el.id.startsWith('pg-')){ pgSync(); if(el.id==='pg-n') render(); }
+  else if(el.id&&el.id.startsWith('pg-')){ pgSync(); if(el.id==='pg-n'){ el.blur(); dirty=false; render(); } }   /* blur first: render() is skipped while a field has focus, which left the new row hidden */
   else if(el.id&&el.id.startsWith('tierat-')){ const k=el.id.slice(7); S.tiers[k]=Math.max(1,parseInt(el.value,10)||S.tiers[k]); save(); }
   else if(el.dataset&&el.dataset.tid){ const t=task(el.dataset.tid); if(t){ t.tier=+el.value||1; save(); } }
   else if(el.dataset&&el.dataset.act==='tog'){ const t=task(el.dataset.id); if(t){ t.off=!el.checked; save(); } }
