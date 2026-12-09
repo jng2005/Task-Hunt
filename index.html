@@ -1058,7 +1058,7 @@ function fixInfo(kind){
   if(kind==='gps-denied'){
     title='Location is blocked'; why='Task Hunt needs your location so your team can score pings and so leaders can find you if you need help.';
     steps.push(...lead,...site('Location'));
-    steps.push(os==='ios'?'Also check Settings > Privacy & Security > Location Services is On, and Precise Location is On for this app.':os==='android'?'Pull down the top of your screen and make sure Location is on, with precise location allowed.':'Make sure your device location is turned on.');
+    steps.push(os==='ios'?'On iPhone: when the pop-up asks, choose Allow While Using App (not Allow Once) and keep the Precise switch on. Then check Settings > Privacy & Security > Location Services is On, and Safari Websites is While Using the App with Precise Location On. If Safari is set to Ask, iPhone asks again each visit.':os==='android'?'Pull down the top of your screen and make sure Location is on, with precise location allowed.':'Make sure your device location is turned on.');
     steps.push('Come back here and tap Try again.');
   } else if(kind==='gps-unavailable'){
     title='Cannot find your location yet'; why='Your phone is on, but it has not been able to get a GPS fix.';
@@ -1588,6 +1588,7 @@ function unseenCards(){ if(!me||me.role!=='player') return 0; const n=Date.now()
 function pingNum(p){ const n=Date.now(); const L=S.pings.filter(x=>x.deadline>n).sort((a,b)=>a.deadline-b.deadline); const seen={}; let i=0, r=0; L.forEach(x=>{ if(seen[x.spot]==null){ seen[x.spot]=++i; } if(x.id===p.id) r=seen[x.spot]; }); return r; }
 function bannerHtml(){
   let h=''; const n=Date.now(), cards=[];
+  { const l=me&&me.role==='player'&&S.gameOn&&S.locs[me.key]; if(l&&n-l.ts<120000&&l.acc>120) h+=`<div class="banner" style="border-color:var(--warn)"><div class="row sp" style="align-items:center;gap:8px"><div class="grow"><b>Your location is only approximate (±${Math.round(l.acc)} m)</b><div class="small">Pings may not count. Turn Precise Location back on.</div></div><button class="sm" data-act="fix" data-v="gps-denied">How</button></div></div>`; }
   activePings(me.teamId).forEach(p=>{
     const sp=(spotOf(p)||{name:p.spot}), mine=p.checkins&&p.checkins[me.teamId], loc=S.locs[me.key];
     const d=loc&&sp.x!=null?Math.round(distYd(loc,sp)):null, taken=Object.keys(p.checkins||{}).length;
