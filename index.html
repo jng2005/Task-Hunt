@@ -161,9 +161,9 @@ body.easy .card{padding:14px}
 .banner.flash{background:#3a1030;border-color:#ff5fd2;animation:flp 1.4s ease-in-out infinite}
 @keyframes flp{0%,100%{box-shadow:0 0 0 0 #ff5fd255}50%{box-shadow:0 0 14px 3px #ff5fd2aa}}
 #edge{position:fixed;inset:0;pointer-events:none;z-index:85;opacity:0;transition:opacity .4s}
-#edge.on{opacity:1;animation:edgep 1.8s ease-in-out infinite}
-@keyframes edgep{0%,100%{box-shadow:inset 0 0 16px 4px rgba(140,255,170,.35)}50%{box-shadow:inset 0 0 44px 14px rgba(140,255,170,.85)}}
-@media (prefers-reduced-motion:reduce){#edge.on{animation:none;box-shadow:inset 0 0 30px 8px rgba(140,255,170,.6)}.banner.flash{animation:none}}
+#edge.on{opacity:1;animation:edgep 3s ease-in-out infinite}
+@keyframes edgep{0%,100%{box-shadow:inset 0 0 14px 2px rgba(140,255,170,.14)}50%{box-shadow:inset 0 0 36px 8px rgba(140,255,170,.38)}}
+@media (prefers-reduced-motion:reduce){#edge.on{animation:none;box-shadow:inset 0 0 26px 6px rgba(140,255,170,.3)}.banner.flash{animation:none}}
 button.boostbar{position:sticky;top:6px;z-index:30;width:100%;display:flex;justify-content:space-between;align-items:center;background:#10392a;border:1px solid var(--ok);border-radius:12px;padding:8px 12px;margin:6px 0;box-shadow:0 4px 14px #0007}
 .ptr{width:46px;height:46px;flex:none;transition:transform .25s}
 .mapwrap{position:relative}
