@@ -176,6 +176,9 @@ button.boostbar{position:sticky;top:6px;z-index:30;width:100%;display:flex;justi
 #fsstage{flex:1;min-height:0;touch-action:none;cursor:grab}
 #fsstage svg.map{width:100%;height:100%;border-radius:0;border:0}
 .sosbtn{position:fixed;left:10px;bottom:78px;z-index:40;width:50px;height:50px;border-radius:50%;background:#c0392b;color:#fff;border:2px solid #fff;font-size:28px;font-weight:900;padding:0;line-height:1;box-shadow:0 4px 16px #0009}
+.nb{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;border-radius:50%;background:#ffb300;color:#1b1200;font-weight:900;font-size:13px;margin-right:4px}
+.banner.brief{padding:8px 12px;cursor:pointer}
+.banner.brief .row{align-items:center;gap:8px}.banner.brief .big{font-size:18px}
 .banner.sos{background:#4a1111;border-color:#ff5a5a;position:sticky;top:0;z-index:31;animation:sosp 1.2s ease-in-out infinite}
 @keyframes sosp{0%,100%{box-shadow:0 0 0 0 #ff5a5a55}50%{box-shadow:0 0 16px 4px #ff5a5acc}}
 #reveal{position:fixed;inset:0;z-index:95;display:none;flex-direction:column;background:radial-gradient(900px 600px at 50% 20%,#1b3d66,#0b1624 70%);color:#fff}
@@ -1178,10 +1181,12 @@ function toast(msg,sn){
   const text=noEmoji(msg), now=Date.now();
   /* The same words never show twice within 6 seconds, and no more than 3 are on screen at once (the oldest goes first) */
   if(_toastSeen[text]&&now-_toastSeen[text]<6000) return; _toastSeen[text]=now;
-  const box=$('#toasts'); while(box.children.length>=3) box.firstChild.remove();
-  const el=document.createElement('div'); el.className='toast'; el.textContent=text;
-  box.appendChild(el); if(typeof sn==='string') snd(sn);
-  setTimeout(()=>el.remove(),5200);
+  const box=$('#toasts'); if(typeof sn==='string') snd(sn);
+  /* One alert at a time. A second one arriving while it is showing replaces it and adds "+1 more", so alerts never pile up over the header. */
+  const cur=box.lastElementChild;
+  if(cur){ const c=(+cur.dataset.n||1)+1; cur.dataset.n=c; cur.textContent=text+' (+'+(c-1)+' more)'; clearTimeout(cur._t); cur._t=setTimeout(()=>cur.remove(),5200); return; }
+  const el=document.createElement('div'); el.className='toast'; el.textContent=text; el.dataset.n=1;
+  box.appendChild(el); el._t=setTimeout(()=>el.remove(),5200);
 }
 const toasted=new Set();
 function toastNew(){
@@ -1217,42 +1222,69 @@ function mapSVG(o){
   if(DEMO_SQUARE){ const b=DEMO_BOX; s+=`<rect x="${b.x0}" y="${b.y0}" width="${DEMO_SIDE}" height="${DEMO_SIDE}" fill="#ffffff10" stroke="#ffc857" stroke-width="${2*k}" stroke-dasharray="${8*k} ${6*k}"/><text x="${(b.x0+b.x1)/2}" y="${b.y1+16*k}" fill="#ffc857" font-size="${13*k}" font-weight="700" text-anchor="middle" ${halo(4)}>Demo area · ${demoCfg.side} m × ${demoCfg.side} m</text>`; }
   const pins=[], seen=new Set(); live.forEach(p=>{ if(p.pt&&!seen.has(p.spot)){ seen.add(p.spot); pins.push({id:p.spot,name:p.pt.name,x:p.pt.x,y:p.pt.y}); } });
   if(me&&me.owner&&pingDraft.pt) pins.push({id:'__pin',name:pingDraft.pt.name,x:pingDraft.pt.x,y:pingDraft.pt.y});
+  /* Labels are placed one at a time in priority order. Each tries above, below, right, then left of its dot and is skipped if it would cover another label. */
+  const boxes=[], lbl=[], tmr=ms=>{ const t=Math.max(0,Math.round(ms/1000)); return Math.floor(t/60)+':'+String(t%60).padStart(2,'0'); };
+  const lab=(txt,x,y,size,fill,gap,keep)=>{
+    const f=size*k, tw=txt.length*f*.58+4*k, th=f*1.15, g=gap*k, c=[[x,y-g-th/2],[x,y+g+th/2],[x+g+tw/2,y],[x-g-tw/2,y]];
+    for(const [cx,cy] of c){ const x0=cx-tw/2,x1=cx+tw/2,y0=cy-th/2,y1=cy+th/2;
+      if(x0<vb[0]||x1>vb[0]+vb[2]||y0<vb[1]||y1>vb[1]+vb[3]) continue;
+      if(boxes.some(q=>x0<q[2]&&x1>q[0]&&y0<q[3]&&y1>q[1])) continue;
+      boxes.push([x0,y0,x1,y1]); lbl.push(`<text x="${cx.toFixed(1)}" y="${(cy+f*.34).toFixed(1)}" fill="${fill}" font-size="${f.toFixed(1)}" font-weight="800" text-anchor="middle" ${halo(5)}>${esc(txt)}</text>`); return true; }
+    if(keep){ lbl.push(`<text x="${x}" y="${(y-g-th*.2).toFixed(1)}" fill="${fill}" font-size="${f.toFixed(1)}" font-weight="800" text-anchor="middle" ${halo(5)}>${esc(txt)}</text>`); }
+    return false; };
+  const block=(x,y,r)=>boxes.push([x-r,y-r,x+r,y+r]);
+  const order=[...live].sort((a,b)=>a.deadline-b.deadline), num={}, due={}; order.forEach((p,i)=>{ if(num[p.spot]==null){ num[p.spot]=i+1; due[p.spot]=p.deadline; } });
+  let dots='', stars='', people='';
   [...SPOTS,...pins].forEach(sp=>{
-    s+=`<g ${o.spotClick?`data-act="mapspot" data-id="${sp.id}" style="cursor:pointer"`:''}>`;
-    if(act.has(sp.id)) s+=`<circle cx="${sp.x}" cy="${sp.y}" r="${zones[sp.id]}" fill="#ffc85244" stroke="#ff9d00" stroke-width="${2*k}" stroke-dasharray="${6*k} ${5*k}"/><circle class="pulse" cx="${sp.x}" cy="${sp.y}" r="12"/>`;
-    s+=`<circle cx="${sp.x}" cy="${sp.y}" r="${12*k}" fill="${act.has(sp.id)?'#ffc857':'#233f60'}" stroke="#fff" stroke-width="${2.5*k}"/>`;
-    s+=`<text x="${sp.x}" y="${sp.y-16*k}" fill="#fff" font-size="${19*k}" font-weight="700" text-anchor="middle" ${halo(5)}>${esc(sp.name)}</text></g>`;
-  });
-  if(me&&me.role==='player') activeHunts().forEach(h=>{ const hp=S.huntPos[h.id]; if(!hp||(h.claims&&h.claims[me.teamId])) return;
-    s+=`<g><circle class="pulse" cx="${hp.x}" cy="${hp.y}" r="12" style="stroke:#43d68a"/><text x="${hp.x}" y="${hp.y+12*k}" font-size="${38*k}" text-anchor="middle" fill="#ffc857" ${halo(2)}>★</text>
-    <text x="${hp.x}" y="${hp.y-22*k}" font-size="${15*k}" text-anchor="middle" fill="#fff" ${halo(4)}>Find ${esc(h.leaderName)} · ${Math.round((n-hp.ts)/1000)}s ago</text></g>`; });
+    const on=act.has(sp.id);
+    dots+=`<g ${o.spotClick?`data-act="mapspot" data-id="${sp.id}" style="cursor:pointer"`:''}>`;
+    if(on){
+      dots+=`<circle cx="${sp.x}" cy="${sp.y}" r="${zones[sp.id]}" fill="#ffc85244" stroke="#ff9d00" stroke-width="${2.5*k}" stroke-dasharray="${6*k} ${5*k}"/><circle class="pulse" cx="${sp.x}" cy="${sp.y}" r="12"/>`;
+      dots+=`<circle cx="${sp.x}" cy="${sp.y}" r="${17*k}" fill="#ffb300" stroke="#fff" stroke-width="${3.5*k}"/><text x="${sp.x}" y="${(sp.y+6.5*k).toFixed(1)}" font-size="${19*k}" font-weight="900" text-anchor="middle" fill="#1b1200">${num[sp.id]}</text>`;
+      block(sp.x,sp.y,18*k); }
+    else dots+=`<circle cx="${sp.x}" cy="${sp.y}" r="${(o.mini?12:7)*k}" fill="#233f60" stroke="#fff" stroke-width="${2*k}"/>`;
+    dots+=`</g>`; });
+  const hl=(me&&me.role==='player')?activeHunts().filter(h=>S.huntPos[h.id]&&!(h.claims&&h.claims[me.teamId])):[];
+  hl.forEach(h=>{ const hp=S.huntPos[h.id];
+    stars+=`<g><circle class="pulse" cx="${hp.x}" cy="${hp.y}" r="12" style="stroke:#43d68a;stroke-width:3"/><text x="${hp.x}" y="${(hp.y+17*k).toFixed(1)}" font-size="${54*k}" text-anchor="middle" fill="#ffd54a" stroke="#5a3b00" stroke-width="${2.5*k}" paint-order="stroke">★</text></g>`; block(hp.x,hp.y,22*k); });
+  const pl=[];
   Object.entries(S.locs).forEach(([key,l])=>{
     if(!l || n-l.ts>10*60*1000) return;
     const mine = me && me.role==='player' && l.teamId===me.teamId;
     if(!o.all && !mine) return;
     const t=team(l.teamId), stale=n-l.ts>120000, you=me&&key===me.key, staff=l.teamId==='leader'||String(key).match(/^[lj]_/);
-    if(staff){   // leaders and judges: small red dot, black ring, name underneath
-      s+=`<g opacity="${stale?.45:1}"><circle cx="${l.x}" cy="${l.y}" r="${(you?8:6.5)*k}" fill="#e5252a" stroke="#000" stroke-width="${2.5*k}"/>`;
-      s+=`<text x="${l.x}" y="${l.y+20*k}" fill="#fff" font-size="${13*k}" font-weight="700" text-anchor="middle" ${halo(4)}>${esc(l.name)}</text></g>`; return; }
-    s+=`<g opacity="${stale?.45:1}"><circle cx="${l.x}" cy="${l.y}" r="${(you?13:10)*k}" fill="${t.color}" stroke="#fff" stroke-width="${(you?4:2.5)*k}"/>`;
-    if(o.names||mine) s+=`<text x="${l.x}" y="${l.y+24*k}" fill="${t.color}" font-size="${14*k}" font-weight="700" text-anchor="middle" ${halo(4)}>${esc(l.name)}</text>`;
-    s+=`</g>`;
-  });
+    if(staff){   // leaders and judges: small red dot with a black ring
+      people+=`<g opacity="${stale?.45:1}"><circle cx="${l.x}" cy="${l.y}" r="${(you?8:6.5)*k}" fill="#e5252a" stroke="#000" stroke-width="${2.5*k}"/></g>`; pl.push([0,l.name,l.x,l.y,'#fff',9,stale]); return; }
+    people+=`<g opacity="${stale?.45:1}"><circle cx="${l.x}" cy="${l.y}" r="${(you?13:10)*k}" fill="${t.color}" stroke="#fff" stroke-width="${(you?4:2.5)*k}"/></g>`;
+    if(o.names||mine) pl.push([mine?1:2,l.name,l.x,l.y,mine?'#fff':t.color,13,stale]); });
+  if(me&&me.role==='leader') openHelp().forEach(h=>{ if(h.x==null) return; block(h.x,h.y,14*k); lab('SOS '+h.name,h.x,h.y,17,'#ffc2c2',16,true); });
+  hl.forEach(h=>{ const hp=S.huntPos[h.id]; lab(h.leaderName+' · '+Math.round((n-hp.ts)/1000)+'s',hp.x,hp.y,15,'#ffe27a',22,true); });
+  order.filter(p=>num[p.spot]&&due[p.spot]===p.deadline).forEach(p=>{ const sp=[...SPOTS,...pins].find(z=>z.id===p.spot); if(sp) lab(sp.name+' · '+tmr(p.deadline-n),sp.x,sp.y,15,'#fff',20,true); });
+  pl.sort((a,b)=>a[0]-b[0]).forEach(q=>lab(q[1],q[2],q[3],q[5],q[4],q[0]===0?9:11,false));
+  [...SPOTS,...pins].forEach(sp=>{ if(!act.has(sp.id)) lab(sp.name,sp.x,sp.y,o.mini?19:15,'#e8f1ff',10,false); });
+  s+=dots+people+stars+lbl.join('');
   if(me&&me.owner) s+=traceSvg(k);
-  if(me&&me.role==='leader') openHelp().forEach(h=>{ if(h.x==null) return; s+=`<g><circle class="pulse" cx="${h.x}" cy="${h.y}" r="12" style="stroke:#ff4d4d"/><circle cx="${h.x}" cy="${h.y}" r="${13*k}" fill="#ff4d4d" stroke="#fff" stroke-width="${3*k}"/><text x="${h.x}" y="${h.y-20*k}" font-size="${17*k}" font-weight="700" fill="#fff" text-anchor="middle" ${halo(5)}>🆘 ${esc(h.name)}</text></g>`; });
+  if(me&&me.role==='leader') openHelp().forEach(h=>{ if(h.x==null) return; s+=`<g><circle class="pulse" cx="${h.x}" cy="${h.y}" r="12" style="stroke:#ff4d4d"/><circle cx="${h.x}" cy="${h.y}" r="${13*k}" fill="#ff4d4d" stroke="#fff" stroke-width="${3*k}"/></g>`; });
   if(o.mini&&o.mark){ const m=o.mark, q=Math.max(.35,vb[2]/MW); s+=`<circle cx="${m.x}" cy="${m.y}" r="${o.zone||15}" fill="#43d68a40" stroke="#43d68a" stroke-width="${2*q}"/>`; }
   s+=`</svg>`;
   if(o.mini) return `<div class="minimap">${s}</div>`;
   return o.fs ? s : `<div class="mapwrap">${s}<button class="fsbtn" data-act="mapfs">${ic('expand')} Full screen map</button></div>`;
 }
 function fsDraw(){ const st=$('#fsstage'); if(st&&fsOpen) st.innerHTML=mapSVG(Object.assign({},lastMapOpts,{vb:fsVB,fs:true})); }
-function openFs(){ fsOpen=true; fsVB=[0,0,MW,MH]; $('#fsmap').classList.add('on'); fsDraw(); }
+/* The full-screen map fills the whole screen: the view takes the screen's shape and is centred on you (or on the live pings, or the middle of camp). */
+function fsAspect(){ const st=$('#fsstage'); const r=st&&st.getBoundingClientRect(); return r&&r.width&&r.height?r.width/r.height:MW/MH; }
+function fsFill(){
+  const a=fsAspect(); let w=Math.min(MW,MH*a), h=w/a; if(h>MH){ h=MH; w=h*a; }
+  const n=Date.now(), mine=me&&S.locs[me.key], live=S.pings.filter(p=>p.deadline>n), pts=live.map(p=>spotOf(p)).filter(q=>q&&q.x!=null);
+  const c=mine?{x:mine.x,y:mine.y}:pts.length?{x:pts.reduce((t,q)=>t+q.x,0)/pts.length,y:pts.reduce((t,q)=>t+q.y,0)/pts.length}:{x:MW/2,y:MH/2};
+  fsVB=[c.x-w/2,c.y-h/2,w,h]; fsClamp(); }
+function openFs(){ fsOpen=true; $('#fsmap').classList.add('on'); fsFill(); fsDraw(); }
 function closeFs(){ fsOpen=false; $('#fsmap').classList.remove('on'); }
 function fsClamp(){ const w=fsVB[2], h=fsVB[3]; fsVB[0]=Math.max(0,Math.min(MW-w,fsVB[0])); fsVB[1]=Math.max(0,Math.min(MH-h,fsVB[1])); }
 function fsToSvg(cx,cy){ const sv=$('#fsstage svg'); const pt=sv.createSVGPoint(); pt.x=cx; pt.y=cy; return pt.matrixTransform(sv.getScreenCTM().inverse()); }
 function fsZoom(f,cx,cy){
   const sv=$('#fsstage svg'); if(!sv) return; const r=sv.getBoundingClientRect(); if(cx==null){ cx=r.left+r.width/2; cy=r.top+r.height/2; }
-  const p=fsToSvg(cx,cy), w0=fsVB[2], w=Math.max(70,Math.min(MW,w0/f)), h=w*MH/MW, q=w/w0;
+  const p=fsToSvg(cx,cy), w0=fsVB[2], a=fsAspect(), w=Math.max(70,Math.min(MW,MH*a,w0/f)), h=w/a, q=w/w0;
   fsVB=[p.x-(p.x-fsVB[0])*q, p.y-(p.y-fsVB[1])*q, w, h]; fsClamp(); fsDraw();
 }
 (function fsGestures(){
@@ -1546,8 +1578,10 @@ function freshDone(){
   S.hunts.forEach(x=>{ const c=x.claims&&x.claims[me.teamId]; if(c&&n-c<DONE_MS) out.push(x.id); });
   return out.join();
 }
+let cardOpen=new Set();
+function pingNum(p){ const n=Date.now(); const L=S.pings.filter(x=>x.deadline>n).sort((a,b)=>a.deadline-b.deadline); const seen={}; let i=0, r=0; L.forEach(x=>{ if(seen[x.spot]==null){ seen[x.spot]=++i; } if(x.id===p.id) r=seen[x.spot]; }); return r; }
 function bannerHtml(){
-  let h=''; const n=Date.now();
+  let h=''; const n=Date.now(), cards=[];
   activePings(me.teamId).forEach(p=>{
     const sp=(spotOf(p)||{name:p.spot}), mine=p.checkins&&p.checkins[me.teamId], loc=S.locs[me.key];
     const d=loc&&sp.x!=null?Math.round(distYd(loc,sp)):null, taken=Object.keys(p.checkins||{}).length;
@@ -1556,20 +1590,23 @@ function bannerHtml(){
     const ladder=p.places.map((pl,i)=>byRank[i]!=null?`<span class="chip" style="text-decoration:line-through;opacity:.6">${ORD[i]} ${esc(team(byRank[i]).short)}</span>`:`<span class="chip pts">${ORD[i]} ${lab(pl)}</span>`).join('');
     const nowR=!mine&&pingReward(p,taken,me.teamId,n);
     if(mine){ if(n-mine.ts<DONE_MS) h+=`<div class="banner mult"><div><b>${ic('check')} Completed: ${esc(sp.name)}</b><div class="small">You got ${ORD[mine.rank]}: <b>${esc(mine.text)}</b></div></div></div>`; return; }
-    h+=`<div class="banner ping"><div class="row sp"><div><b>${ic('pin')} Be at ${esc(sp.name)}</b><div class="small">${esc(p.msg||'Get your whole team there!')} Get within ${p.zone} yards.</div></div>
+    cards.push({id:p.id,dl:p.deadline,brief:`<div class="banner ping brief" data-act="cardtog" data-id="${p.id}"><div class="row sp"><b><span class="nb">${pingNum(p)}</span> Be at ${esc(sp.name)}</b><span class="small">${d!=null?(d<=p.zone?'in the zone':d+' yd'):''}</span><span class="big" data-until="${p.deadline}">${mmss(p.deadline-n)}</span></div></div>`,full:`<div class="banner ping"><div class="row sp"><div><b><span class="nb">${pingNum(p)}</span> Be at ${esc(sp.name)}</b><div class="small">${esc(p.msg||'Get your whole team there!')} Get within ${p.zone} yards.</div></div>
       <div class="big" data-until="${p.deadline}">${mmss(p.deadline-n)}</div></div>
       ${p.req?`<div class="small" style="margin-top:4px"><b>Required.</b> Miss it and your team gets <b>${rewardTxt({type:'points',pts:p.miss})}</b>. Walk, do not run.</div>`:''}
       <div style="margin-top:6px">${ladder}</div>
       ${p.decay?`<div class="small" style="margin-top:4px">Rewards shrink ${p.decay}% every minute.${nowR?' Right now the next place pays <b>'+rewardTxt(nowR)+'</b>.':''}</div>`:''}
       <div class="row" style="margin-top:6px">${d!=null&&!mine&&sp.x!=null?ptrHtml(bearingTo(loc,sp)):''}<div class="small grow">${d!=null?(d<=p.zone?`<b>You are in the zone.</b>`:`Head <b>${heading==null?COMP[Math.round(bearingTo(loc,sp)/45)%8]:'where the arrow points'}</b>, about <b>${d} yards</b> away.`)+(loc.acc?' (GPS ±'+Math.round(loc.acc)+' m)':''):'Waiting for your location.'}${heading==null&&typeof DeviceOrientationEvent!=='undefined'&&!mine?` <button class="sm" data-act="compass">Use compass</button>`:''}</div></div>
-      <div class="row sp" style="margin-top:6px">${mine?`<span class="chip ok">You got ${ORD[mine.rank]}: ${esc(mine.text)}</span>`:taken>=p.places.length?`<span class="chip neg">All places taken</span>`:`<button class="pri sm" data-act="checkin" data-id="${p.id}" ${S.gameOn?'':'disabled'}>I'm here</button>`}</div></div>`;
+      <div class="row sp" style="margin-top:6px">${mine?`<span class="chip ok">You got ${ORD[mine.rank]}: ${esc(mine.text)}</span>`:taken>=p.places.length?`<span class="chip neg">All places taken</span>`:`<button class="pri sm" data-act="checkin" data-id="${p.id}" ${S.gameOn?'':'disabled'}>I'm here</button>`}</div></div>`});
   });
   S.hunts.forEach(x=>{ if(!S.gameOn) return; const hp=S.huntPos[x.id], cl=x.claims&&x.claims[me.teamId];
     if(cl){ if(n-cl<DONE_MS) h+=`<div class="banner mult"><div><b>${ic('check')} Found ${esc(x.leaderName)}</b><div class="small">${esc(hrew(x))} earned</div></div></div>`; return; }
     if(x.state!=='live') return;
-    h+=`<div class="banner ping"><div class="row sp"><div><b>${ic('search')} Find ${esc(x.leaderName)}</b><div class="small">${hp?`Last seen ${ago(hp.ts)}, shown as a star on the Map tab`:'Waiting for their first location ping'}</div></div>
+    cards.push({id:'h'+x.id,dl:x.endsAt||n+9e9,brief:`<div class="banner ping brief" data-act="cardtog" data-id="h${x.id}"><div class="row sp"><b>${ic('search')} Find ${esc(x.leaderName)}</b><span class="small">${hrew(x)}</span>${hp?`<span class="big" data-until="${hp.ts+30000}">${mmss(hp.ts+30000-n)}</span>`:''}</div></div>`,full:`<div class="banner ping"><div class="row sp"><div><b>${ic('search')} Find ${esc(x.leaderName)}</b><div class="small">${hp?`Last seen ${ago(hp.ts)}, shown as a star on the Map tab`:'Waiting for their first location ping'}</div></div>
       ${hp?`<div style="text-align:right"><div class="small mut">next ping</div><div class="big" data-until="${hp.ts+30000}">${mmss(hp.ts+30000-n)}</div></div>`:''}</div>
-      <div class="row sp" style="margin-top:6px"><span class="chip pts">${hrew(x)}</span>${x.endsAt?`<span class="small mut">ends in <b data-until="${x.endsAt}">${mmss(x.endsAt-n)}</b></span>`:''}<button class="pri sm" data-act="hclaim" data-id="${x.id}">Enter code</button></div></div>`; });
+      <div class="row sp" style="margin-top:6px"><span class="chip pts">${hrew(x)}</span>${x.endsAt?`<span class="small mut">ends in <b data-until="${x.endsAt}">${mmss(x.endsAt-n)}</b></span>`:''}<button class="pri sm" data-act="hclaim" data-id="${x.id}">Enter code</button></div></div>`}); });
+  /* Several pings and hunts at once: show the most urgent in full and the rest as one-line rows. Tap a row to open or close it. */
+  cards.sort((a,b)=>a.dl-b.dl);
+  cards.forEach((c,i)=>{ h+=(cards.length<=1||i===0&&!cardOpen.has('!'+c.id)||cardOpen.has(c.id))?c.full:c.brief; });
   return h;
 }
 function flashCards(){
@@ -1730,9 +1767,10 @@ function queueView(mode){
 /* ---- leader ---- */
 function leaderMap(){
   const n=Date.now(), locs=Object.values(S.locs).filter(l=>n-l.ts<10*60*1000);
-  let h=ownerSummary()+boostBoard()+(me.owner?calibCard():'')+leaderHuntCards()+shareCard()+`<div class="row sp"><b>Everyone on the map</b><span class="mut small">${locs.length} sharing</span></div>`;
+  let h=`<div class="row sp"><b>Everyone on the map</b><span class="mut small">${locs.length} sharing</span></div>`;
   h+=mapSVG({all:true,names:true,spotClick:!!me.owner,place:shareOn&&!!shareNote});
-  h+=`<div class="small mut" style="margin:6px 0">${me.owner?'Tap a spot to start a ping there. ':''}Faded dots haven't updated in 2+ min.</div>`;
+  h+=`<div class="small mut" style="margin:6px 0 10px">${me.owner?'Tap a spot to start a ping there. ':''}Faded dots haven't updated in 2+ min.</div>`;
+  h+=ownerSummary()+boostBoard()+(me.owner?calibCard():'')+leaderHuntCards()+shareCard();
   S.teams.forEach(t=>{ const m=locs.filter(l=>l.teamId===t.id); h+=`<div class="card"><div class="row sp"><span><span class="dot" style="background:${t.color}"></span> <b>${esc(t.short)}</b></span><span class="small mut">${m.length} sharing</span></div>${m.map(l=>`<div class="small">${esc(l.name)} <span class="mut">· ${ago(l.ts)}${l.acc?' · ±'+Math.round(l.acc)+' m':''}</span></div>`).join('')}</div>`; });
   return h;
 }
@@ -2194,9 +2232,10 @@ document.addEventListener('click',e=>{
   const el=e.target.closest('[data-act]'); if(!el) return;
   const a=el.dataset.act, id=el.dataset.id, v=el.dataset.v;
   if(a==='tab'){ tab=v; render(); }
+  else if(a==='cardtog'){ if(cardOpen.has(id)) cardOpen.delete(id); else cardOpen.add(id); render(); }
   else if(a==='mapfs') openFs();
   else if(a==='mapclose') closeFs();
-  else if(a==='fszoom'){ if(v==='reset'){ fsVB=[0,0,MW,MH]; fsDraw(); } else fsZoom(v==='in'?1.6:1/1.6); }
+  else if(a==='fszoom'){ if(v==='reset'){ fsFill(); fsDraw(); } else fsZoom(v==='in'?1.6:1/1.6); }
   else if(a==='seg'){ seg=v; render(); }
   else if(a==='mview') openViewer(el.dataset.sid,+el.dataset.i);
   else if(a==='vclose') closeViewer();
