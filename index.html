@@ -1767,10 +1767,10 @@ function queueView(mode){
 /* ---- leader ---- */
 function leaderMap(){
   const n=Date.now(), locs=Object.values(S.locs).filter(l=>n-l.ts<10*60*1000);
-  let h=`<div class="row sp"><b>Everyone on the map</b><span class="mut small">${locs.length} sharing</span></div>`;
+  let h=leaderHuntCards()+`<div class="row sp"><b>Everyone on the map</b><span class="mut small">${locs.length} sharing</span></div>`;
   h+=mapSVG({all:true,names:true,spotClick:!!me.owner,place:shareOn&&!!shareNote});
   h+=`<div class="small mut" style="margin:6px 0 10px">${me.owner?'Tap a spot to start a ping there. ':''}Faded dots haven't updated in 2+ min.</div>`;
-  h+=ownerSummary()+boostBoard()+(me.owner?calibCard():'')+leaderHuntCards()+shareCard();
+  h+=ownerSummary()+boostBoard()+(me.owner?calibCard():'')+shareCard();
   S.teams.forEach(t=>{ const m=locs.filter(l=>l.teamId===t.id); h+=`<div class="card"><div class="row sp"><span><span class="dot" style="background:${t.color}"></span> <b>${esc(t.short)}</b></span><span class="small mut">${m.length} sharing</span></div>${m.map(l=>`<div class="small">${esc(l.name)} <span class="mut">· ${ago(l.ts)}${l.acc?' · ±'+Math.round(l.acc)+' m':''}</span></div>`).join('')}</div>`; });
   return h;
 }
