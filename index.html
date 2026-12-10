@@ -437,9 +437,10 @@ img{content-visibility:auto}
 #gmodal{background:rgba(3,10,26,.72)}
 #gmodal{background:rgba(8,14,18,.66);transition:opacity .22s ease}
 #gmodal .sheet{background:linear-gradient(180deg,#294049,var(--card) 60%);border-width:3px;box-shadow:inset 0 2px 0 var(--lift),0 -4px 0 rgba(20,32,41,.5);animation:sheetUp .32s cubic-bezier(.22,1,.36,1)}
-#guide{position:fixed;inset:0;z-index:120;background:var(--bg);display:none}
+#guide{overscroll-behavior:none;position:fixed;inset:0;z-index:120;background:var(--bg);display:none}
 #guide.on{display:block}
 #guide .gcol{height:100%;max-width:520px;margin:0 auto;display:flex;flex-direction:column}
+#guide .gtop,#guide .gbot{touch-action:none}
 #guide .gtop{display:flex;align-items:center;justify-content:space-between;padding:calc(12px + env(safe-area-inset-top)) 16px 4px}
 #guide .gslides{flex:1;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none}
 #guide .gslides::-webkit-scrollbar{display:none}
@@ -455,7 +456,8 @@ img{content-visibility:auto}
 #guide .gdots i{width:8px;height:8px;border-radius:50%;background:#4d6d90;transition:width .2s}
 #guide .gdots i.on{background:var(--accent);width:22px;border-radius:5px}
 #guide .gapp{position:absolute;inset:0}
-#guide .gscroll{position:absolute;inset:0;overflow:auto;padding:12px 14px 0;max-width:520px;margin:0 auto}
+#guide .gscroll{position:absolute;inset:0;overflow:hidden;padding:12px 14px 0;max-width:520px;margin:0 auto}
+#guide #gblk i{position:fixed;z-index:240;background:transparent;touch-action:none;overscroll-behavior:none}
 #guide #gspot{position:fixed;border-radius:14px;box-shadow:0 0 0 9999px rgba(3,8,16,.74);border:3px solid var(--accent);pointer-events:none;z-index:250;transition:all .22s ease;display:none}
 #guide #gtip{position:fixed;left:0;right:0;z-index:260;display:flex;justify-content:center;padding:0 14px;pointer-events:none}
 #guide #gtip.mid{top:0;bottom:0;align-items:center;background:rgba(3,8,16,.78);pointer-events:auto}
@@ -2995,6 +2997,10 @@ function gtPlace(){
   const sc=document.getElementById('gscr'); if(sc&&!GD.popup&&s.sel!=='#g-nav'){ const r0=t.getBoundingClientRect(); const mid=sc.getBoundingClientRect(); sc.scrollTop+= (r0.top-mid.top)-90; }
   const r=t.getBoundingClientRect(), pad=6, W=innerWidth, H=innerHeight;
   spot.style.cssText=`display:block;left:${r.left-pad}px;top:${r.top-pad}px;width:${r.width+pad*2}px;height:${r.height+pad*2}px`;
+  /* Four blocker panels around the lit area swallow every touch and scroll, so only the highlighted control responds. */
+  const x0=Math.max(0,r.left-pad), y0=Math.max(0,r.top-pad), x1=Math.min(W,r.right+pad), y1=Math.min(H,r.bottom+pad), box=[[0,0,W,y0],[0,y1,W,H-y1],[0,y0,x0,y1-y0],[x1,y0,W-x1,y1-y0]];
+  let bl=document.getElementById('gblk'); if(!bl){ bl=document.createElement('div'); bl.id='gblk'; bl.innerHTML='<i></i><i></i><i></i><i></i>'; document.getElementById('guide').appendChild(bl); }
+  [...bl.children].forEach((e,i)=>{ const q=box[i]; e.style.cssText=`left:${q[0]}px;top:${q[1]}px;width:${Math.max(0,q[2])}px;height:${Math.max(0,q[3])}px`; });
   const th=tip.offsetHeight, below=r.bottom+pad+12+th<H-8;
   if(GD.popup){ tip.style.top='calc(env(safe-area-inset-top) + 12px)'; tip.style.bottom='auto'; return; }
   tip.style.top=below?(r.bottom+pad+12)+'px':'auto'; tip.style.bottom=below?'auto':(H-r.top+pad+12)+'px';
